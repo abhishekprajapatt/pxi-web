@@ -486,8 +486,10 @@ const Sidebar: React.FC<SidebarProps> = ({ expand, setExpand }) => {
 
   return (
     <div
-      className={`relative z-50 flex h-dvh shrink-0 flex-col overflow-hidden border-r border-white/10 bg-[#070707] [#212327] pt-7 max-md:absolute max-md:h-dvh ${
-        expand ? 'p-4' : ''
+      className={`relative z-50 flex h-dvh shrink-0 flex-col overflow-hidden border-r border-white/10 bg-[#070707] [#212327] pt-7 max-md:h-dvh max-md:border-r-0 ${
+        expand
+          ? 'p-4 max-md:absolute'
+          : 'max-md:relative max-md:w-12 max-md:pt-4 max-md:hidden'
       } ${isResizing ? 'transition-none' : 'transition-[width] duration-200'}`}
       style={{
         width: expand ? sidebarWidth : 48,
@@ -522,7 +524,7 @@ const Sidebar: React.FC<SidebarProps> = ({ expand, setExpand }) => {
         <div
           className={`flex mb-4 ${
             expand ? 'flex-row gap-10' : 'flex-col items-center gap-8'
-          }`}
+          } ${!expand ? 'max-md:hidden' : ''}`}
         >
           <div
             onClick={expand ? () => router.push('/') : handleToggleSidebar}
@@ -567,7 +569,7 @@ const Sidebar: React.FC<SidebarProps> = ({ expand, setExpand }) => {
             </div>
           )}
         </div>
-        <div className="space-y-2">
+        <div className={`space-y-2 ${!expand ? 'max-md:hidden' : ''}`}>
           {sidebarMenuItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -586,7 +588,7 @@ const Sidebar: React.FC<SidebarProps> = ({ expand, setExpand }) => {
           })}
         </div>
 
-        <div className="mt-4">
+        <div className={`mt-4 ${!expand ? 'max-md:hidden' : ''}`}>
           <div className="relative">
             {expand ? (
               <>
@@ -802,7 +804,7 @@ const Sidebar: React.FC<SidebarProps> = ({ expand, setExpand }) => {
           ) : null}
         </div>
 
-        <div className="py-2 mt-auto">
+        <div className={`py-2 mt-auto ${!expand ? 'max-md:hidden' : ''}`}>
           <div
             className={`flex items-center ${
               expand

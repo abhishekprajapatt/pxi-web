@@ -7,15 +7,10 @@ import { ChevronDown } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import PromptBox from '@/components/shared/PromptBox';
 import { useAppContext } from '@/context/AppContext';
+import { BsLayoutSidebarInset } from 'react-icons/bs';
 import { useFirebaseAuth } from '@/context/AuthContext';
 import axios from 'axios';
-import {
-  useEffect,
-  useRef,
-  useState,
-  MouseEvent,
-  FormEvent,
-} from 'react';
+import { useEffect, useRef, useState, MouseEvent, FormEvent } from 'react';
 
 interface MessageType {
   _id?: string;
@@ -164,14 +159,18 @@ const ChatPage: React.FC = () => {
       <div className="relative flex min-w-0 flex-1 flex-col items-center justify-center bg-[#09090b] [#292a2d] px-6 pb-12 text-white sm:pb-8">
         {isAuthenticated && (
           <div className="md:hidden absolute px-4 top-6 flex items-center justify-between w-full">
-            <Image
+            <button
+              type="button"
               onClick={() => setExpand((prev) => !prev)}
-              className="rotate-180 cursor-pointer"
-              src={assets.menu_icon as string}
-              alt="Menu"
-              width={24}
-              height={24}
-            />
+              aria-label="Toggle sidebar"
+              className="cursor-pointer text-white/80"
+            >
+              <BsLayoutSidebarInset
+                size={24}
+                aria-hidden="true"
+                className="h-4 w-4 text-gray-300/60"
+              />
+            </button>
             <Image
               className="opacity-70"
               src={assets.chat_icon as string}

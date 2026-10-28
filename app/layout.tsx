@@ -1,6 +1,7 @@
 import './globals.css';
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
+import { cn } from '@/lib/utils';
 import { Inter, Syne, Geist } from 'next/font/google';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from '@/context/AuthContext';
@@ -12,7 +13,6 @@ import { SkillsProvider } from '@/context/SkillsContext';
 import { ConnectorsProvider } from '@/context/ConnectorsContext';
 import { PluginProvider } from '@/context/PluginContext';
 import CookieConsent from '@/components/auth/Cookie';
-import { cn } from '@/lib/utils';
 import { Spinner } from '@/components/ui/spinner';
 
 // Optimized font loading with display: 'swap' for faster rendering

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { assets } from '@/public/assets/assets';
 import { useFirebaseAuth } from '@/context/AuthContext';
 import { useAppContext } from '@/context/AppContext';
+import { BsLayoutSidebarInset } from 'react-icons/bs';
 
 const PromptBox = dynamic(() => import('@/components/shared/PromptBox'), {
   loading: () => <div className="h-16 bg-black" />,
@@ -161,14 +162,18 @@ const Home: React.FC = () => {
         <div className="relative flex min-w-0 flex-1 flex-col items-center justify-center bg-[#09090b] px-2 pb-12 pt-12 text-white sm:px-6 sm:pb-8">
           {isAuthenticated && (
             <div className="absolute left-0 right-0 top-6 flex items-center justify-between px-4 md:hidden">
-              <Image
+              <button
+                type="button"
                 onClick={() => setExpand((prev) => !prev)}
-                className="rotate-180 cursor-pointer"
-                src={assets.menu_icon as string}
-                alt="Menu"
-                width={24}
-                height={24}
-              />
+                aria-label="Toggle sidebar"
+                className="cursor-pointer text-white/80"
+              >
+                <BsLayoutSidebarInset
+                  size={24}
+                  aria-hidden="true"
+                  className="h-4 w-4 text-gray-300/60"
+                />
+              </button>
               <Image
                 className="opacity-70"
                 src={assets.chat_icon as string}
