@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { assets } from '@/public/assets/assets';
 import { FaGithub, FaInstagram, FaLinkedin, FaTwitter } from 'react-icons/fa';
 import { IoIosMail } from 'react-icons/io';
+import { SiBuymeacoffee } from 'react-icons/si';
 import { useEffect, useState } from 'react';
 
 export default function Footer() {
@@ -76,12 +77,14 @@ export default function Footer() {
             </div>
             <div className="flex items-center justify-start gap-2 px-2">
               {' '}
-              {socialLinks.map(({ icon: Icon, href }) => (
+              {socialLinks.map(({ icon: Icon, href, label }) => (
                 <Link
                   key={href}
                   href={href}
                   target="_blank"
                   rel="noopener noreferrer"
+                  aria-label={label}
+                  title={label}
                   className="transition-colors duration-200 hover:text-white/80"
                 >
                   {' '}
@@ -209,6 +212,11 @@ const socialLinks = [
   { icon: FaLinkedin, href: 'https://linkedin.com/in/prajapatt' },
   { icon: FaGithub, href: 'https://github.com/prajapatt' },
   { icon: FaTwitter, href: 'https://twitter.com/prajapatthq' },
+  {
+    icon: SiBuymeacoffee,
+    href: 'https://buymeacoffee.com/abhishekprajapattdev',
+    label: 'Buy Abhishek Prajapatt a coffee',
+  },
 ];
 const texts = [
   'Enter your email address',

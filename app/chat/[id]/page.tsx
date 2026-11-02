@@ -9,6 +9,7 @@ import PromptBox from '@/components/shared/PromptBox';
 import { useAppContext } from '@/context/AppContext';
 import { BsLayoutSidebarInset } from 'react-icons/bs';
 import { useFirebaseAuth } from '@/context/AuthContext';
+import Footer from '@/components/shared/Footer';
 import axios from 'axios';
 import { useEffect, useRef, useState, MouseEvent, FormEvent } from 'react';
 
@@ -154,7 +155,7 @@ const ChatPage: React.FC = () => {
   }, [chatId, chats, selectedChat, setSelectedChat]);
 
   return (
-    <div className="flex h-screen w-full min-w-0">
+    <div className="flex min-h-screen w-full min-w-0 flex-col">
       {isClient && !authLoading && !isAuthenticated && (
         <Link
           href="/login"
@@ -163,7 +164,11 @@ const ChatPage: React.FC = () => {
           Get Started
         </Link>
       )}
-      <div className="relative flex min-w-0 flex-1 flex-col items-center justify-center bg-[#09090b] [#292a2d] px-6 pb-12 text-white sm:pb-8">
+      <div
+        className={`relative flex min-w-0 flex-col items-center justify-center bg-[#09090b] [#292a2d] px-6 pb-12 text-white sm:pb-8 ${
+          isAuthenticated ? 'min-h-0 flex-1' : 'min-h-screen'
+        }`}
+      >
         {isAuthenticated && (
           <div className="md:hidden absolute px-4 top-6 flex items-center justify-between w-full">
             <button
@@ -298,6 +303,7 @@ const ChatPage: React.FC = () => {
           PXI can make mistakes. Verify important information.
         </p>
       </div>
+      {!authLoading && !isAuthenticated && <Footer />}
     </div>
   );
 };

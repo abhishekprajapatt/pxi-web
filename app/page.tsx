@@ -16,6 +16,7 @@ const PromptBox = dynamic(() => import('@/components/shared/PromptBox'), {
 });
 
 import Navbar from '@/components/shared/Navbar';
+import Footer from '@/components/shared/Footer';
 
 const Home: React.FC = () => {
   const {
@@ -158,7 +159,11 @@ const Home: React.FC = () => {
     <div className="flex min-h-screen w-full min-w-0 flex-col bg-[#09090b] text-white">
       {!isAuthenticated && <Navbar />}
 
-      <div className="flex min-w-0 flex-1">
+      <div
+        className={`flex min-w-0 ${
+          isAuthenticated ? 'flex-1' : 'min-h-screen flex-1'
+        }`}
+      >
         <div className="relative flex min-w-0 flex-1 flex-col items-center justify-center bg-[#09090b] px-2 pb-12 pt-12 text-white sm:px-6 sm:pb-8">
           {isAuthenticated && (
             <div className="absolute left-0 right-0 top-6 flex items-center justify-between px-4 md:hidden">
@@ -232,6 +237,7 @@ const Home: React.FC = () => {
           </p>
         </div>
       </div>
+      {!isAuthenticated && <Footer />}
     </div>
   );
 };
