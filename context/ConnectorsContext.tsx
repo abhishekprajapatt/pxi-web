@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useFirebaseAuth } from '@/context/AuthContext';
-import { getAuthHeaders } from '@/lib/authHeaders';
+import { getAuthHeaders } from '@/lib/clientAuth';
 
 export interface ConnectorRecord {
   _id?: string;
@@ -21,6 +21,9 @@ export interface ConnectorRecord {
   status?: 'connected' | 'disconnected' | 'pending';
   config?: Record<string, any>;
   icon?: string;
+  remoteUrl?: string;
+  mcpTools?: Array<{ name: string; description?: string }>;
+  bearerToken?: string;
   userId?: string;
 }
 
@@ -61,7 +64,7 @@ export function ConnectorsProvider({ children }: { children: ReactNode }) {
     setError(null);
 
     try {
-      const response = await fetch('/api/connectors', {
+      const response = await fetch('/api/customize/connectors', {
         cache: 'no-store',
         headers: await getAuthHeaders(getIdToken),
       });
@@ -69,28 +72,15 @@ export function ConnectorsProvider({ children }: { children: ReactNode }) {
         throw new Error('Unable to load connectors');
       }
       const result = (await response.json()) as {
-        connectors?: ConnectorRecord[];
-        items?: Array<{
-          id: string;
-          name: string;
-          description: string;
-          category: string;
-          remoteUrl?: string;
-          iconUrl?: string;
-          status: string;
-        }>;
+        items?: Array<ConnectorRecord & { category?: string }>;
       };
       setConnectors(
-        result.connectors ??
-          (result.items ?? []).map((item) => ({
-            id: item.id,
-            name: item.name,
-            description: item.description,
-            type: item.category,
-            status: item.status === 'connected' ? 'connected' : 'disconnected',
-            config: { websiteUrl: item.remoteUrl },
-            icon: item.iconUrl,
-          })),
+        (result.items ?? []).map((item) => ({
+          ...item,
+          id: item.id ?? item._id,
+          type: item.type ?? item.category ?? 'MCP',
+          config: { remoteUrl: item.remoteUrl },
+        })),
       );
     } catch (err) {
       setError(
@@ -107,50 +97,36 @@ export function ConnectorsProvider({ children }: { children: ReactNode }) {
       const payload = {
         name: input.name ?? 'New connector',
         description: input.description ?? '',
-        type: input.type ?? 'generic',
-        status: input.status ?? 'pending',
-        config: input.config ?? {},
-        icon: input.icon ?? '',
+        category: input.type ?? 'MCP',
+        remoteUrl:
+          input.remoteUrl ?? input.config?.remoteUrl ?? input.config?.websiteUrl ?? '',
+        bearerToken: input.bearerToken ?? '',
+        iconUrl: input.icon ?? '',
       };
 
-      const response = await fetch('/api/connectors', {
+      const response = await fetch('/api/customize/connectors', {
         method: 'POST',
         headers: await getAuthHeaders(getIdToken, true),
         body: JSON.stringify(payload),
       });
 
       if (!response.ok) {
-        const message = await response.text();
-        throw new Error(message || 'Unable to create connector');
+        const error = (await response.json().catch(() => ({}))) as {
+          message?: string;
+        };
+        throw new Error(error.message || 'Unable to create connector');
       }
 
       const result = (await response.json()) as {
-        connector?: ConnectorRecord;
-        item?: {
-          id: string;
-          name: string;
-          description: string;
-          category: string;
-          status: string;
-          remoteUrl?: string;
-          iconUrl?: string;
-        };
+        item?: ConnectorRecord & { category?: string };
       };
-      const nextConnector: ConnectorRecord = result.connector ??
-        (result.item
-          ? {
-              id: result.item.id,
-              name: result.item.name,
-              description: result.item.description,
-              type: result.item.category,
-              status:
-                result.item.status === 'connected'
-                  ? 'connected'
-                  : 'disconnected',
-              config: { websiteUrl: result.item.remoteUrl },
-              icon: result.item.iconUrl,
-            }
-          : payload);
+      if (!result.item) throw new Error('Connector response was incomplete');
+      const nextConnector: ConnectorRecord = {
+        ...result.item,
+        id: result.item.id ?? result.item._id,
+        type: result.item.type ?? result.item.category ?? 'MCP',
+        config: { remoteUrl: result.item.remoteUrl },
+      };
       setConnectors((current) => [nextConnector, ...current]);
       return nextConnector;
     },
@@ -159,45 +135,40 @@ export function ConnectorsProvider({ children }: { children: ReactNode }) {
 
   const updateConnector = useCallback(
     async (id: string, input: Partial<ConnectorRecord>) => {
-      const response = await fetch(`/api/customize/connectors?id=${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: await getAuthHeaders(getIdToken, true),
-        body: JSON.stringify({
-          ...input,
-          category: input.type,
-          remoteUrl: input.config?.websiteUrl,
-          iconUrl: input.icon,
-        }),
-      });
+      const response = await fetch(
+        `/api/customize/connectors?id=${encodeURIComponent(id)}`,
+        {
+          method: 'PATCH',
+          headers: await getAuthHeaders(getIdToken, true),
+          body: JSON.stringify({
+            ...input,
+            category: input.type,
+            remoteUrl:
+              input.remoteUrl ??
+              input.config?.remoteUrl ??
+              input.config?.websiteUrl,
+            iconUrl: input.icon,
+          }),
+        },
+      );
 
       if (!response.ok) {
-        const message = await response.text();
-        throw new Error(message || 'Unable to update connector');
+        const error = (await response.json().catch(() => ({}))) as {
+          message?: string;
+        };
+        throw new Error(error.message || 'Unable to update connector');
       }
 
       const result = (await response.json()) as {
-        item?: {
-          id: string;
-          name: string;
-          description: string;
-          category: string;
-          status: string;
-          remoteUrl?: string;
-          iconUrl?: string;
-        };
+        item?: ConnectorRecord & { category?: string };
       };
-      const connector: ConnectorRecord = result.item
-        ? {
-            id: result.item.id,
-            name: result.item.name,
-            description: result.item.description,
-            type: result.item.category,
-            status:
-              result.item.status === 'connected' ? 'connected' : 'disconnected',
-            config: { websiteUrl: result.item.remoteUrl },
-            icon: result.item.iconUrl,
-          }
-        : { ...(input as ConnectorRecord), _id: id };
+      if (!result.item) throw new Error('Connector response was incomplete');
+      const connector: ConnectorRecord = {
+        ...result.item,
+        id: result.item.id ?? result.item._id,
+        type: result.item.type ?? result.item.category ?? 'MCP',
+        config: { remoteUrl: result.item.remoteUrl },
+      };
       setConnectors((current) =>
         current.map((item) =>
           item._id === id || item.id === id ? connector : item,
@@ -217,8 +188,10 @@ export function ConnectorsProvider({ children }: { children: ReactNode }) {
       },
     );
     if (!response.ok) {
-      const message = await response.text();
-      throw new Error(message || 'Unable to delete connector');
+      const error = (await response.json().catch(() => ({}))) as {
+      message?: string;
+      };
+      throw new Error(error.message || 'Unable to delete connector');
     }
 
     setConnectors((current) =>

@@ -22,13 +22,20 @@ import {
   AudioLines,
   CircleStop,
   ChevronDown,
+  FileText,
   LoaderCircle,
+  Plug,
   Plus,
   X,
 } from 'lucide-react';
 import VoiceInputModal from '@/components/shared/Voice';
 import toast from 'react-hot-toast';
 import { useFirebaseAuth } from '@/context/AuthContext';
+import { usePluginContext } from '@/context/PluginContext';
+import AttachmentMenu, {
+  type SelectedPlugin,
+} from '@/components/cards/Menu';
+import type { PreviewFile } from '@/components/cards/Preview';
 
 interface AppContextType {
   selectedChat: {
@@ -49,6 +56,9 @@ interface AppContextType {
   isContinuousListening: boolean;
   user: unknown;
   isClient: boolean;
+  setSelectedPreviewFile: React.Dispatch<
+    React.SetStateAction<PreviewFile | null>
+  >;
   stopTextGeneration: () => void;
   selectedModel: string;
   setSelectedModel: (model: string) => void;
@@ -90,6 +100,67 @@ const projectPlaceholderHints = [
   'Review project structure or code...',
 ];
 
+const supportedTextFileExtensions = new Set([
+  'c',
+  'cc',
+  'cfg',
+  'conf',
+  'cpp',
+  'cs',
+  'css',
+  'csv',
+  'go',
+  'h',
+  'hpp',
+  'html',
+  'ini',
+  'java',
+  'js',
+  'json',
+  'jsx',
+  'kt',
+  'log',
+  'md',
+  'php',
+  'py',
+  'rb',
+  'rs',
+  'sh',
+  'sql',
+  'svg',
+  'toml',
+  'ts',
+  'tsx',
+  'txt',
+  'xml',
+  'yaml',
+  'yml',
+]);
+
+const supportedOfficeFileExtensions = new Set([
+  'docx',
+  'epub',
+  'odg',
+  'odp',
+  'ods',
+  'odt',
+  'pdf',
+  'pptx',
+  'rtf',
+  'tex',
+  'xlsx',
+  'zip',
+]);
+
+const legacyOfficeFileExtensions = new Set(['doc', 'ppt', 'xls']);
+
+interface AttachedTextFile {
+  name: string;
+  content: string;
+  previewUrl?: string;
+  mimeType?: string;
+}
+
 const PromptBox: React.FC<PromptBoxProps> = ({
   initialPrompt = '',
   chatId,
@@ -103,11 +174,20 @@ const PromptBox: React.FC<PromptBoxProps> = ({
   const [isModelOpen, setIsModelOpen] = useState<boolean>(false);
   const [modelSearch, setModelSearch] = useState<string>('');
   const [uploadedImages, setUploadedImages] = useState<string[]>([]);
+  const [attachedFiles, setAttachedFiles] = useState<AttachedTextFile[]>([]);
+  const [selectedPlugins, setSelectedPlugins] = useState<SelectedPlugin[]>([]);
   const [isUploadingImages, setIsUploadingImages] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [isAttachmentMenuOpen, setIsAttachmentMenuOpen] = useState(false);
+  const [isPluginPickerOpen, setIsPluginPickerOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const { getIdToken, isAuthenticated } = useFirebaseAuth();
   const promptTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const photosInputRef = useRef<HTMLInputElement>(null);
+  const filesInputRef = useRef<HTMLInputElement>(null);
+  const attachmentMenuRef = useRef<HTMLDivElement>(null);
+  const { plugins, loading: pluginsLoading } = usePluginContext();
 
   useEffect(() => {
     if (!previewImage) return;
@@ -120,6 +200,20 @@ const PromptBox: React.FC<PromptBoxProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [previewImage]);
 
+  useEffect(() => {
+    if (!isAttachmentMenuOpen) return;
+
+    const handleClickOutside = (event: globalThis.MouseEvent) => {
+      if (!attachmentMenuRef.current?.contains(event.target as Node)) {
+        setIsAttachmentMenuOpen(false);
+        setIsPluginPickerOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isAttachmentMenuOpen]);
+
   const {
     selectedChat,
     isLoading,
@@ -131,6 +225,7 @@ const PromptBox: React.FC<PromptBoxProps> = ({
     isContinuousListening,
     user,
     isClient,
+    setSelectedPreviewFile,
     stopTextGeneration,
     selectedModel,
     setSelectedModel,
@@ -278,7 +373,8 @@ const PromptBox: React.FC<PromptBoxProps> = ({
         for (const file of validFiles) {
           const formData = new FormData();
           formData.append('file', file);
-          const response = await fetch('/api/upload/image', {
+          formData.append('action', 'image');
+          const response = await fetch('/api/upload', {
             method: 'POST',
             headers: { Authorization: `Bearer ${token}` },
             body: formData,
@@ -304,6 +400,144 @@ const PromptBox: React.FC<PromptBoxProps> = ({
     },
     [getIdToken, isAuthenticated, uploadedImages.length],
   );
+
+  const handleTextFileUpload = useCallback(
+    async (e: ChangeEvent<HTMLInputElement>): Promise<void> => {
+      const input = e.currentTarget;
+      const files = Array.from(input.files || []);
+      input.value = '';
+      if (files.length === 0) return;
+
+      const availableSlots = 5 - attachedFiles.length;
+      if (availableSlots <= 0) {
+        toast.error('You can attach up to 5 text files per message');
+        return;
+      }
+
+      const selectedFiles = files.slice(0, availableSlots);
+      if (files.length > availableSlots) {
+        toast.error('You can attach up to 5 text files per message');
+      }
+
+      const nextFiles: AttachedTextFile[] = [];
+      setIsUploadingImages(true);
+      try {
+        let token: string | null = null;
+        for (const file of selectedFiles) {
+          const extension = file.name.split('.').pop()?.toLowerCase() || '';
+          const isOfficeFile = supportedOfficeFileExtensions.has(extension);
+          const isTextFile =
+            file.type.startsWith('text/') ||
+            supportedTextFileExtensions.has(extension);
+          if (!isOfficeFile && !isTextFile) {
+            toast.error(
+              legacyOfficeFileExtensions.has(extension)
+                ? `${file.name}: save this legacy Office file as a modern format first`
+                : `${file.name}: this file format cannot be read yet`,
+            );
+            continue;
+          }
+          const maxBytes = isOfficeFile ? 10 * 1024 * 1024 : 2 * 1024 * 1024;
+          if (file.size === 0 || file.size > maxBytes) {
+            toast.error(
+              `${file.name} must be smaller than ${isOfficeFile ? '10 MB' : '2 MB'}`,
+            );
+            continue;
+          }
+
+          try {
+            let content: string;
+            if (isOfficeFile) {
+              if (!isAuthenticated) {
+                toast.error('Sign in to attach PDF and Office documents');
+                continue;
+              }
+              token ??= await getIdToken();
+              const formData = new FormData();
+              formData.append('file', file);
+              formData.append('action', 'extract');
+              const response = await fetch('/api/upload', {
+                method: 'POST',
+                headers: { Authorization: 'Bearer ' + token },
+                body: formData,
+              });
+              const result = (await response.json().catch(() => null)) as {
+                name?: string;
+                content?: string;
+                truncated?: boolean;
+                previewUrl?: string;
+                mimeType?: string;
+                error?: string;
+              } | null;
+              if (!response.ok || !result?.content) {
+                throw new Error(result?.error || `Unable to read ${file.name}`);
+              }
+              content = result.content;
+              nextFiles.push({
+                name: file.name,
+                content: content.slice(0, 50_000),
+                ...(result.previewUrl ? { previewUrl: result.previewUrl } : {}),
+                ...(result.mimeType ? { mimeType: result.mimeType } : {}),
+              });
+              if (result.truncated) {
+                toast.error(`${file.name} was shortened to 50,000 characters`);
+              }
+            } else {
+              content = await file.text();
+              if (content.includes('\0')) {
+                toast.error(`${file.name} is not a readable text file`);
+                continue;
+              }
+              if (content.length > 50_000) {
+                toast.error(`${file.name} was shortened to 50,000 characters`);
+              }
+              nextFiles.push({
+                name: file.name,
+                content: content.slice(0, 50_000),
+                mimeType: file.type || undefined,
+              });
+            }
+          } catch (error) {
+            console.error(`Unable to read attached file ${file.name}:`, error);
+            toast.error(
+              error instanceof Error ? error.message : `Unable to read ${file.name}`,
+            );
+          }
+        }
+      } finally {
+        setIsUploadingImages(false);
+      }
+
+      if (nextFiles.length > 0) {
+        setAttachedFiles((current) => [...current, ...nextFiles]);
+        setIsAttachmentMenuOpen(false);
+      }
+    },
+    [attachedFiles.length, getIdToken, isAuthenticated],
+  );
+
+  const toggleSelectedPlugin = (plugin: SelectedPlugin): void => {
+    setSelectedPlugins((current) => {
+      if (current.some((item) => item.id === plugin.id)) {
+        return current.filter((item) => item.id !== plugin.id);
+      }
+      if (current.length >= 5) {
+        toast.error('You can select up to 5 plugins per message');
+        return current;
+      }
+      return [...current, plugin];
+    });
+  };
+
+  const removeAttachedFile = (index: number): void => {
+    setAttachedFiles((current) => current.filter((_, itemIndex) => itemIndex !== index));
+  };
+
+  const removeSelectedPlugin = (pluginId: string): void => {
+    setSelectedPlugins((current) =>
+      current.filter((plugin) => plugin.id !== pluginId),
+    );
+  };
 
   const removeImage = (index: number): void => {
     setUploadedImages((prev) => prev.filter((_, i) => i !== index));
@@ -333,7 +567,13 @@ const PromptBox: React.FC<PromptBoxProps> = ({
   const handleSendPrompt = useCallback(
     (e?: FormEvent<HTMLFormElement> | MouseEvent): void => {
       if (e) e.preventDefault();
-      if (isUploadingImages || (!prompt.trim() && uploadedImages.length === 0))
+      if (
+        isUploadingImages ||
+        (!prompt.trim() &&
+          uploadedImages.length === 0 &&
+          attachedFiles.length === 0 &&
+          selectedPlugins.length === 0)
+      )
         return;
 
       const data = {
@@ -341,8 +581,12 @@ const PromptBox: React.FC<PromptBoxProps> = ({
           prompt.trim() ||
           (uploadedImages.length
             ? 'Please analyze the attached image(s) and describe their contents.'
-            : ''),
+            : attachedFiles.length
+              ? 'Please analyze the attached file(s) and summarize their contents.'
+              : 'Please help me using the selected plugin(s).'),
         images: uploadedImages,
+        files: attachedFiles,
+        plugins: selectedPlugins,
       };
 
       sendPrompt(
@@ -352,8 +596,17 @@ const PromptBox: React.FC<PromptBoxProps> = ({
       );
       setPrompt('');
       setUploadedImages([]);
+      setAttachedFiles([]);
+      setSelectedPlugins([]);
     },
-    [prompt, uploadedImages, isUploadingImages, sendPrompt],
+    [
+      prompt,
+      uploadedImages,
+      attachedFiles,
+      selectedPlugins,
+      isUploadingImages,
+      sendPrompt,
+    ],
   );
 
   const handleKeyDown = useCallback(
@@ -436,8 +689,11 @@ const PromptBox: React.FC<PromptBoxProps> = ({
           (selectedChat?.messages?.length ?? 0) > 0 ? 'max-w-3xl' : 'max-w-2xl'
         } bg-[#121212] p-4 border border-white/10 rounded-2xl transition-all shadow-xl shadow-gray-800`}
       >
-        {(uploadedImages.length > 0 || isUploadingImages) && (
-          <div className="flex flex-wrap gap-2 mb-4">
+        {(uploadedImages.length > 0 ||
+          attachedFiles.length > 0 ||
+          selectedPlugins.length > 0 ||
+          isUploadingImages) && (
+          <div className="mb-4 flex flex-wrap gap-2">
             {uploadedImages.map((img, idx) => (
               <div key={idx} className="relative">
                 <button
@@ -458,7 +714,7 @@ const PromptBox: React.FC<PromptBoxProps> = ({
                   type="button"
                   onClick={() => removeImage(idx)}
                   aria-label={`Remove attached image ${idx + 1}`}
-                  className="absolute top-1 right-1 bg-red-500/20 hover:bg-red-600/20 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs"
+                  className="absolute -top-1 -right-2 bg-slate-800/40 hover:bg-red-600/20 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs"
                 >
                   <X size={12} />
                 </button>
@@ -467,6 +723,55 @@ const PromptBox: React.FC<PromptBoxProps> = ({
             {isUploadingImages && (
               <LoaderCircle className="animate-spin" size={16} />
             )}
+            {attachedFiles.map((file, index) => (
+              <div
+                key={`${file.name}-${index}`}
+                className="flex max-w-64 items-center gap-2 rounded-lg border border-white/15 bg-white/5 text-xs text-white/80"
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedPreviewFile({
+                      path: file.name,
+                      language: file.name.split('.').pop()?.toLowerCase() || 'text',
+                      code: file.content,
+                      previewUrl: file.previewUrl,
+                      mimeType: file.mimeType,
+                    })
+                  }
+                  className="flex min-w-0 items-center gap-2 py-2 pl-3 text-left hover:text-white"
+                  aria-label={`Preview ${file.name}`}
+                >
+                  <FileText size={16} className="shrink-0" />
+                  <span className="truncate">{file.name}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeAttachedFile(index)}
+                  aria-label={`Remove ${file.name}`}
+                  className="mr-2 shrink-0 rounded-full p-0.5 hover:bg-white/10"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
+            {selectedPlugins.map((plugin) => (
+              <div
+                key={plugin.id}
+                className="flex max-w-56 items-center gap-2 rounded-lg border border-blue-400/20 bg-blue-950/30 px-3 py-2 text-xs text-blue-100"
+              >
+                <Plug size={15} className="shrink-0" />
+                <span className="truncate">{plugin.name}</span>
+                <button
+                  type="button"
+                  onClick={() => removeSelectedPlugin(plugin.id)}
+                  aria-label={`Remove ${plugin.name}`}
+                  className="shrink-0 rounded-full p-0.5 hover:bg-white/10"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
           </div>
         )}
         <textarea
@@ -481,28 +786,74 @@ const PromptBox: React.FC<PromptBoxProps> = ({
 
         <div className="flex items-center justify-between text-sm">
           <div className="flex items-center gap-2">
-            <label
-              title="Upload image"
-              aria-label="Attach files"
-              className="group relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-full hover:bg-[#242424] text-white/90 transition hover:bg-[#303030] focus-within:ring-2 focus-within:ring-white/30"
-              htmlFor="image-upload"
-            >
-              <input
-                id="image-upload"
-                type="file"
-                multiple
-                accept="image/*"
-                onChange={handleImageUpload}
-                className="hidden"
-                title="Upload images"
-                disabled={isUploadingImages}
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleImageUpload}
+              className="hidden"
+              aria-label="Take a photo"
+              disabled={isUploadingImages}
+            />
+            <input
+              ref={photosInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleImageUpload}
+              className="hidden"
+              aria-label="Choose photos"
+              disabled={isUploadingImages}
+            />
+            <input
+              ref={filesInputRef}
+              type="file"
+              multiple
+              onChange={handleTextFileUpload}
+              className="hidden"
+              aria-label="Choose files"
+              disabled={isUploadingImages}
+            />
+            <div className="relative" ref={attachmentMenuRef}>
+              <button
+                type="button"
+                title="Attach"
+                aria-label="Attach files, photos, or plugins"
+                aria-expanded={isAttachmentMenuOpen}
+                onClick={() => {
+                  setIsAttachmentMenuOpen((open) => !open);
+                  setIsPluginPickerOpen(false);
+                }}
+                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-white/90 transition hover:bg-[#303030] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/40"
+              >
+                <Plus size={24} strokeWidth={1.8} />
+              </button>
+              <AttachmentMenu
+                open={isAttachmentMenuOpen}
+                onChooseCamera={() => {
+                  setIsAttachmentMenuOpen(false);
+                  cameraInputRef.current?.click();
+                }}
+                onChoosePhotos={() => {
+                  setIsAttachmentMenuOpen(false);
+                  photosInputRef.current?.click();
+                }}
+                onChooseFiles={() => {
+                  setIsAttachmentMenuOpen(false);
+                  filesInputRef.current?.click();
+                }}
+                isAuthenticated={isAuthenticated}
+                plugins={plugins}
+                pluginsLoading={pluginsLoading}
+                selectedPlugins={selectedPlugins}
+                onTogglePluginPicker={() =>
+                  setIsPluginPickerOpen((open) => !open)
+                }
+                pluginPickerOpen={isPluginPickerOpen}
+                onTogglePlugin={toggleSelectedPlugin}
               />
-              <Plus size={24} strokeWidth={1.8} />
-              <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-4 -translate-x-1/2 whitespace-nowrap rounded-lg bg-black p-2 font-serif text-sm text-white/90 opacity-0 shadow-lg transition group-hover:opacity-100">
-                Attach
-                <span className="absolute left-1/2 top-full h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-black" />
-              </span>
-            </label>
+            </div>
             <div className="relative" data-model-selector>
               <div
                 role={showModelSelector ? 'button' : undefined}

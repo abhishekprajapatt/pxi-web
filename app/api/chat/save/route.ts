@@ -1,12 +1,19 @@
 import Chat from '@/models/Chat';
 import connectDB from '@/database/db';
-import { getUserIdFromRequest } from '@/server/auth';
+import { getUserIdFromRequest } from '@/lib/api/auth';
 import { NextRequest, NextResponse } from 'next/server';
 
 interface Message {
   role: 'user' | 'assistant';
   content: string;
   images?: string[];
+  files?: Array<{
+    name: string;
+    content: string;
+    previewUrl?: string;
+    mimeType?: string;
+  }>;
+  plugins?: Array<{ id: string; name: string }>;
   timestamp: number;
   isVoiceMessage?: boolean;
 }
@@ -87,6 +94,31 @@ export async function POST(
       role: message.role,
       content: message.content,
       ...(message.images?.length ? { images: message.images } : {}),
+      ...(message.files?.length
+        ? {
+            files: message.files.map((file) => {
+              let previewUrl: string | undefined;
+              try {
+                const candidate = new URL(file.previewUrl || '');
+                if (
+                  candidate.protocol === 'https:' &&
+                  candidate.hostname === 'res.cloudinary.com'
+                ) {
+                  previewUrl = candidate.href;
+                }
+              } catch {
+                previewUrl = undefined;
+              }
+              return {
+                name: file.name,
+                content: file.content,
+                ...(previewUrl ? { previewUrl } : {}),
+                ...(file.mimeType ? { mimeType: file.mimeType.slice(0, 120) } : {}),
+              };
+            }),
+          }
+        : {}),
+      ...(message.plugins?.length ? { plugins: message.plugins } : {}),
       timestamp: message.timestamp,
       isVoiceMessage: message.isVoiceMessage || false,
     });

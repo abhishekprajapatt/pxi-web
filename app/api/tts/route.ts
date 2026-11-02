@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getUserIdFromRequest } from '@/server/auth';
+import { getUserIdFromRequest } from '@/lib/api/auth';
 
 interface TTSRequestBody {
   text: string;

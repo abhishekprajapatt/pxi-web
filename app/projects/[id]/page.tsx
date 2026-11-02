@@ -110,6 +110,8 @@ function ProjectConversation({
               role={message.role}
               content={message.content}
               images={message.images}
+              files={message.files}
+              plugins={message.plugins}
               index={index}
               messageId={message._id ?? message.id ?? ''}
               isWriting={

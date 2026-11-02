@@ -17,6 +17,7 @@ const configuredApiOrigin = (() => {
 const nextConfig: NextConfig = {
   output: 'standalone',
   productionBrowserSourceMaps: false,
+  serverExternalPackages: ['officeparser'],
   async headers() {
     const isDevelopment = process.env.NODE_ENV !== 'production';
     const contentSecurityPolicy = [
@@ -49,7 +50,7 @@ const nextConfig: NextConfig = {
       ]
         .filter(Boolean)
         .join(' ')}`,
-      "frame-src 'self' https://checkout.razorpay.com https://api.razorpay.com https://www.google.com https://*.firebaseapp.com",
+      "frame-src 'self' https://checkout.razorpay.com https://api.razorpay.com https://www.google.com https://*.firebaseapp.com https://res.cloudinary.com",
       "media-src 'self' blob:",
       "worker-src 'self' blob:",
     ].join('; ');

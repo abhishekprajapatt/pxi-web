@@ -10,7 +10,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useAppContext } from '@/context/AppContext';
 import { useProjectsContext } from '@/context/ProjectsContext';
-import ChatActionMenu from '@/components/cards/Menu';
+import ChatActionMenu from '@/components/cards/Action';
 
 interface SearchItem {
   id: string;

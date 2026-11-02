@@ -20,6 +20,7 @@ import {
   chatSliceReducer,
   initialChatSliceState,
   type Chat,
+  type ChatFileAttachment,
   type ChatMessage as Message,
 } from '@/store/slice/chatSlice';
 import {
@@ -29,7 +30,7 @@ import {
   getTempChats,
   saveTempChat,
   setSelectedChatId,
-} from '@/lib/localStorageUtils';
+} from '@/lib/localStorage';
 
 interface ApiResponse<T = any> {
   success: boolean;
@@ -387,6 +388,8 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
       if (e) e.preventDefault();
       let finalPrompt = customPrompt !== undefined ? customPrompt : '';
       let images: string[] = [];
+      let files: ChatFileAttachment[] = [];
+      let plugins: Array<{ id: string; name: string }> = [];
       const isVoiceInput = customPrompt !== undefined;
 
       if (
@@ -397,12 +400,19 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
           const parsed = JSON.parse(finalPrompt);
           finalPrompt = parsed.prompt || '';
           images = parsed.images || [];
+          files = parsed.files || [];
+          plugins = parsed.plugins || [];
         } catch {
           // ignore malformed payloads
         }
       }
 
-      if (!finalPrompt.trim() && images.length === 0) {
+      if (
+        !finalPrompt.trim() &&
+        images.length === 0 &&
+        files.length === 0 &&
+        plugins.length === 0
+      ) {
         toast.error('Prompt is empty');
         return;
       }
@@ -472,6 +482,8 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
         role: 'user',
         content: finalPrompt,
         ...(images.length > 0 ? { images } : {}),
+        ...(files.length > 0 ? { files } : {}),
+        ...(plugins.length > 0 ? { plugins } : {}),
         timestamp: Date.now(),
         isVoiceMessage: isVoiceInput,
       };
@@ -531,6 +543,8 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
             chatId,
             prompt: finalPrompt,
             images,
+            files,
+            pluginIds: plugins.map((plugin) => plugin.id),
             model: selectedModel,
             customModelId:
               selectedModel === 'prajapatt' ? undefined : selectedModel,
@@ -682,6 +696,8 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
 
       let finalPrompt = newContent;
       let images: string[] = [];
+      let files: ChatFileAttachment[] = [];
+      let plugins: Array<{ id: string; name: string }> = [];
 
       if (
         finalPrompt.includes('"prompt"') &&
@@ -691,6 +707,8 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
           const parsed = JSON.parse(finalPrompt);
           finalPrompt = parsed.prompt || '';
           images = parsed.images || [];
+          files = parsed.files || [];
+          plugins = parsed.plugins || [];
         } catch {
           // ignore malformed payloads
         }
@@ -733,6 +751,8 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
             chatId: selectedChat._id,
             prompt: finalPrompt,
             images,
+            files,
+            pluginIds: plugins.map((plugin) => plugin.id),
             model: selectedModel,
             customModelId:
               selectedModel === 'prajapatt' ? undefined : selectedModel,

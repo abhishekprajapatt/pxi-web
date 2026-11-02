@@ -39,6 +39,8 @@ type DirectoryItem = {
   sourceUrl?: string;
   iconUrl?: string;
   websiteUrl?: string;
+  mcpTools?: Array<{ name: string; description?: string }>;
+  bearerToken?: string;
 };
 
 const initialSkills: DirectoryItem[] = [];
@@ -63,39 +65,6 @@ const filterCategories = [
   'Productivity',
   'Sales and marketing',
   'Travel',
-];
-
-const popularConnectors: DirectoryItem[] = [
-  {
-    id: 'popular:gmail',
-    name: 'Gmail',
-    description: 'Find messages and draft replies.',
-    author: 'PXI',
-    downloads: '-',
-    category: 'Communication',
-    websiteUrl: 'https://gmail.com',
-    source: 'PXI',
-  },
-  {
-    id: 'popular:google-drive',
-    name: 'Google Drive',
-    description: 'Search and read files from Drive.',
-    author: 'PXI',
-    downloads: '-',
-    category: 'Productivity',
-    websiteUrl: 'https://drive.google.com',
-    source: 'PXI',
-  },
-  {
-    id: 'popular:slack',
-    name: 'Slack',
-    description: 'Search messages and send updates.',
-    author: 'PXI',
-    downloads: '-',
-    category: 'Communication',
-    websiteUrl: 'https://slack.com',
-    source: 'PXI',
-  },
 ];
 
 function Menu({
@@ -227,6 +196,7 @@ export default function SkillsPanel() {
   const [sort, setSort] = useState('Default');
   const [selectedItem, setSelectedItem] = useState<DirectoryItem | null>(null);
   const [connected, setConnected] = useState<string[]>([]);
+  const [mcpBearerToken, setMcpBearerToken] = useState('');
   const [savedDirectoryItems, setSavedDirectoryItems] = useState<
     DirectoryItem[]
   >([]);
@@ -355,7 +325,12 @@ export default function SkillsPanel() {
       },
       body: JSON.stringify(item),
     });
-    if (!response.ok) throw new Error('Unable to save directory item');
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as {
+        message?: string;
+      };
+      throw new Error(error.message || 'Unable to save directory item');
+    }
     const saved = (
       (await response.json()) as { item: DirectoryItem & { status?: string } }
     ).item;
@@ -393,25 +368,18 @@ export default function SkillsPanel() {
           .concat(
             savedDirectoryItems.filter((item) => item.kind === directoryTab),
           );
-  const directoryItemsWithPopular =
-    directoryTab === 'connectors'
-      ? [...popularConnectors, ...activeDirectoryItems]
-      : activeDirectoryItems;
   const visibleDirectory = useMemo(
     () =>
-      directoryItemsWithPopular.filter(
+      activeDirectoryItems.filter(
         (item) =>
           item.name.toLowerCase().includes(directoryQuery.toLowerCase()) &&
-          (directoryTab !== 'connectors' ||
-            Boolean(directoryQuery) ||
-            !popularConnectors.some((popular) => popular.name === item.name)) &&
           (category === 'All' || item.category === category) &&
           (status === 'All' ||
             (status === 'Installed'
               ? item.installed || connected.includes(item.name)
               : !item.installed && !connected.includes(item.name))),
       ),
-    [category, connected, directoryItemsWithPopular, directoryQuery, status],
+    [activeDirectoryItems, category, connected, directoryQuery, status],
   );
   const sortedDirectory = [...visibleDirectory].sort((a, b) =>
     sort === 'Alphabetical'
@@ -421,7 +389,7 @@ export default function SkillsPanel() {
         : 0,
   );
 
-  const install = (item: DirectoryItem) => {
+  const install = (item: DirectoryItem, bearerToken = '') => {
     if (directoryTab === 'skills') {
       if (skills.some((skill) => skill.name === item.name)) {
         toast.success(`${item.name} is already installed`);
@@ -445,10 +413,15 @@ export default function SkillsPanel() {
           toast.success(`${item.name} installed`);
         })
         .catch(() => toast.error('Could not install this skill'));
-    } else if (!item.remoteUrl) {
-      toast.error('This MCP server has no remote endpoint');
+    } else if (!hasRemoteEndpoint(item)) {
+      toast.error('This MCP server does not provide a usable remote endpoint');
     } else {
-      saveItem({ ...item, kind: directoryTab, installed: false })
+      saveItem({
+        ...item,
+        kind: directoryTab,
+        installed: false,
+        bearerToken,
+      })
         .then((saved) => {
           setSavedDirectoryItems((current) => [...current, saved]);
           setConnected((current) => [...new Set([...current, item.name])]);
@@ -457,9 +430,20 @@ export default function SkillsPanel() {
               entry.id === item.id ? { ...entry, installed: true } : entry,
             ),
           );
-          toast.success(`${saved.name} added to your directory`);
+          toast.success(
+            saved.mcpTools?.length
+              ? `${saved.name} connected with ${saved.mcpTools.length} tools`
+              : `${saved.name} added to your directory`,
+          );
+          setMcpBearerToken('');
         })
-        .catch(() => toast.error('Could not save this MCP server'));
+        .catch((error: unknown) =>
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : 'Could not save this MCP server',
+          ),
+        );
     }
   };
 
@@ -535,7 +519,7 @@ export default function SkillsPanel() {
             onClick={() => setBrowseOpen(true)}
             className="rounded-lg bg-white/10 px-4 py-2 text-sm hover:bg-white/15"
           >
-            Browse
+            Marketplace
           </button>
           <Menu label="Add">
             <MenuOption onClick={() => setModal('upload')}>
@@ -612,7 +596,7 @@ export default function SkillsPanel() {
 
       {browseOpen && (
         <Modal
-          title="Directory"
+          title="Marketplace"
           onClose={() => {
             setBrowseOpen(false);
             setSelectedItem(null);
@@ -655,8 +639,14 @@ export default function SkillsPanel() {
                     selectedItem.installed ||
                     connected.includes(selectedItem.name)
                   }
+                  connectDisabled={
+                    directoryTab !== 'skills' &&
+                    !hasRemoteEndpoint(selectedItem)
+                  }
+                  bearerToken={mcpBearerToken}
+                  onBearerTokenChange={setMcpBearerToken}
                   onBack={() => setSelectedItem(null)}
-                  onAction={() => install(selectedItem)}
+                  onAction={() => install(selectedItem, mcpBearerToken)}
                 />
               ) : (
                 <>
@@ -742,32 +732,6 @@ export default function SkillsPanel() {
                       }
                     }}
                   >
-                    {directoryTab === 'connectors' && !directoryQuery && (
-                      <div className="col-span-full">
-                        <p className="mb-3 text-xs uppercase tracking-[0.14em] text-white/45">
-                          Popular
-                        </p>
-                        <div className="mb-2 grid grid-cols-1 gap-3 md:grid-cols-3">
-                          {popularConnectors.map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => setSelectedItem(item)}
-                              className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[.04] p-3 text-left hover:border-white/25 hover:bg-white/[.08]"
-                            >
-                              <DirectoryLogo item={item} />
-                              <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                                {item.name}
-                              </span>
-                              <Plus size={18} className="text-white/70" />
-                            </button>
-                          ))}
-                        </div>
-                        <p className="mb-3 mt-5 text-xs uppercase tracking-[0.14em] text-white/45">
-                          All connectors
-                        </p>
-                      </div>
-                    )}
                     {sortedDirectory.map((item) => (
                       <DirectoryCard
                         key={item.id}
@@ -775,6 +739,9 @@ export default function SkillsPanel() {
                         kind={directoryTab}
                         installed={
                           item.installed || connected.includes(item.name)
+                        }
+                        connectDisabled={
+                          directoryTab !== 'skills' && !hasRemoteEndpoint(item)
                         }
                         onOpen={() => setSelectedItem(item)}
                         onAction={() => install(item)}
@@ -895,12 +862,14 @@ function DirectoryCard({
   item,
   kind,
   installed,
+  connectDisabled = false,
   onOpen,
   onAction,
 }: {
   item: DirectoryItem;
   kind: DirectoryKind;
   installed?: boolean;
+  connectDisabled?: boolean;
   onOpen: () => void;
   onAction: () => void;
 }) {
@@ -935,9 +904,21 @@ function DirectoryCard({
         <button
           type="button"
           onClick={onAction}
-          className="text-xs text-blue-400 hover:text-blue-300"
+          disabled={connectDisabled}
+          title={
+            connectDisabled
+              ? 'This server does not provide a remote endpoint'
+              : undefined
+          }
+          className={`text-xs ${
+            connectDisabled
+              ? 'cursor-not-allowed text-white/35'
+              : 'text-blue-400 hover:text-blue-300'
+          }`}
         >
-          {installed
+          {connectDisabled
+            ? 'No remote endpoint'
+            : installed
             ? kind === 'skills'
               ? 'Installed'
               : 'Connected'
@@ -1002,16 +983,32 @@ function getWebsiteDomain(websiteUrl?: string): string | null {
   }
 }
 
+function hasRemoteEndpoint(item: DirectoryItem): boolean {
+  if (!item.remoteUrl) return false;
+  try {
+    const url = new URL(item.remoteUrl);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 function DetailView({
   item,
   kind,
   installed,
+  connectDisabled = false,
+  bearerToken,
+  onBearerTokenChange,
   onBack,
   onAction,
 }: {
   item: DirectoryItem;
   kind: DirectoryKind;
   installed?: boolean;
+  connectDisabled?: boolean;
+  bearerToken: string;
+  onBearerTokenChange: (value: string) => void;
   onBack: () => void;
   onAction: () => void;
 }) {
@@ -1039,12 +1036,48 @@ function DetailView({
         <button
           type="button"
           onClick={onAction}
-          className="rounded-lg bg-white px-4 py-2 text-sm font-medium text-black"
+          disabled={connectDisabled}
+          title={
+            connectDisabled
+              ? 'This server does not provide a remote endpoint'
+              : undefined
+          }
+          className="rounded-lg bg-white px-4 py-2 text-sm font-medium text-black disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {installed ? 'Installed' : kind === 'skills' ? 'Install' : 'Connect'}
+          {connectDisabled
+            ? 'No remote endpoint'
+            : installed
+              ? kind === 'skills'
+                ? 'Installed'
+                : 'Connected'
+              : kind === 'skills'
+                ? 'Install'
+                : 'Connect'}
         </button>
       </div>
       <p className="mt-8 leading-6 text-white/75">{item.description}</p>
+      {connectDisabled && (
+        <p className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-sm text-amber-200/80">
+          This catalog entry does not publish an HTTP remote endpoint, so PXI
+          cannot connect to it. Choose a server with a remote endpoint or add
+          one using its connection URL.
+        </p>
+      )}
+      {kind !== 'skills' && !connectDisabled && !installed && (
+        <label className="mt-5 block max-w-xl">
+          <span className="mb-2 block text-sm text-white/65">
+            Bearer token (optional)
+          </span>
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={bearerToken}
+            onChange={(event) => onBearerTokenChange(event.target.value)}
+            placeholder="Paste an access token if this server requires one"
+            className="w-full rounded-lg border border-white/15 bg-white/[.05] px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+          />
+        </label>
+      )}
       <p className="mt-7 leading-6 text-white/65">
         This {kind.slice(0, -1)} gives PXI focused capabilities for{' '}
         {item.category.toLowerCase()} workflows. Ask PXI to use it
@@ -1053,12 +1086,16 @@ function DetailView({
       <div className="mt-8 border-t border-white/10 pt-5">
         <p className="text-sm font-medium">Details</p>
         <p className="mt-3 text-sm text-white/55">Author: {item.author}</p>
-        <a
-          href="#directory"
-          className="mt-2 inline-flex items-center gap-1 text-sm text-blue-400"
-        >
-          Learn more <ExternalLink size={13} />
-        </a>
+        {item.websiteUrl || item.sourceUrl ? (
+          <a
+            href={item.websiteUrl || item.sourceUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-2 inline-flex items-center gap-1 text-sm text-blue-400"
+          >
+            Learn more <ExternalLink size={13} />
+          </a>
+        ) : null}
       </div>
     </div>
   );

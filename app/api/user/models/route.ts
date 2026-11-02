@@ -1,6 +1,6 @@
 import User, { ICustomAIModel, PublicCustomAIModel } from '@/models/User';
 import connectDB from '@/database/db';
-import { getUserIdFromRequest } from '@/server/auth';
+import { getUserIdFromRequest } from '@/lib/api/auth';
 import { NextRequest, NextResponse } from 'next/server';
 
 type ModelPayload = Omit<ICustomAIModel, 'id'>;

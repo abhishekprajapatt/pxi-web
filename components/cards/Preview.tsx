@@ -2,19 +2,22 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Prism from 'prismjs';
+import Image from 'next/image';
 import 'prismjs/components/prism-java';
 import 'prismjs/components/prism-yaml';
 import toast from 'react-hot-toast';
-import { Copy, Download, FileCode2, X } from 'lucide-react';
+import { Copy, Download, ExternalLink, FileCode2, FileText, X } from 'lucide-react';
 
-export interface ProjectFileArtifact {
+export interface PreviewFile {
   path: string;
   language: string;
   code: string;
+  previewUrl?: string;
+  mimeType?: string;
 }
 
-interface CodePreviewProps {
-  file: ProjectFileArtifact;
+interface PreviewProps {
+  file: PreviewFile;
   onClose: () => void;
 }
 
@@ -26,10 +29,23 @@ function getParentPath(path: string) {
   return path.split(/[/\\]/).slice(0, -1).join('/');
 }
 
-export default function CodePreview({
+function getSafePreviewUrl(value?: string): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname === 'res.cloudinary.com'
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export default function Preview({
   file,
   onClose,
-}: CodePreviewProps) {
+}: PreviewProps) {
+  const previewUrl = getSafePreviewUrl(file.previewUrl);
   const resizeStartRef = useRef<{ x: number; width: number } | null>(null);
   const [panelWidth, setPanelWidth] = useState<number | null>(null);
   const [isResizing, setIsResizing] = useState(false);
@@ -110,6 +126,10 @@ export default function CodePreview({
   };
 
   const downloadFile = () => {
+    if (previewUrl) {
+      window.open(previewUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
     const url = URL.createObjectURL(
       new Blob([file.code], { type: 'text/plain;charset=utf-8' }),
     );
@@ -119,6 +139,14 @@ export default function CodePreview({
     link.click();
     URL.revokeObjectURL(url);
   };
+  const extension = getFileLabel(file.path).split('.').pop()?.toLowerCase();
+  const isPdf = extension === 'pdf' || file.mimeType === 'application/pdf';
+  const isImage = Boolean(file.mimeType?.startsWith('image/'));
+  const isCode = [
+    'c', 'cc', 'cpp', 'cs', 'css', 'go', 'h', 'hpp', 'html', 'java', 'js',
+    'jsx', 'kt', 'php', 'py', 'rb', 'rs', 'sh', 'sql', 'ts', 'tsx', 'vue',
+    'xml', 'yaml', 'yml',
+  ].includes(extension || '');
 
   const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -137,7 +165,7 @@ export default function CodePreview({
       style={{
         width: panelWidth ?? 'clamp(240px, 42vw, 920px)',
       }}
-      aria-label={`Code preview: ${file.path}`}
+      aria-label={`File preview: ${file.path}`}
       role="complementary"
     >
         <div
@@ -167,7 +195,11 @@ export default function CodePreview({
         </div>
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 py-2 px-4">
           <div className="flex min-w-0 items-center gap-3">
-            <FileCode2 className="shrink-0 text-amber-400" size={18} />
+            {isCode ? (
+              <FileCode2 className="shrink-0 text-amber-400" size={18} />
+            ) : (
+              <FileText className="shrink-0 text-blue-300" size={18} />
+            )}
             <div className="min-w-0">
               <h2 className="truncate text-sm font-medium text-white">
                 {getFileLabel(file.path)}
@@ -192,9 +224,9 @@ export default function CodePreview({
               type="button"
               onClick={downloadFile}
               className="rounded-lg p-2 text-white/70 transition hover:bg-white/10 hover:text-white"
-              aria-label="Download file"
+              aria-label={file.previewUrl ? 'Open original file' : 'Download file'}
             >
-              <Download size={17} />
+              {file.previewUrl ? <ExternalLink size={17} /> : <Download size={17} />}
             </button>
             <button
               type="button"
@@ -209,28 +241,47 @@ export default function CodePreview({
         <div
           className="code-preview-scrollbar min-h-0 min-w-0 flex-1 bg-[#1e1e1e] text-[13px] leading-6"
           role="region"
-          aria-label="Source code"
+          aria-label={`${isCode ? 'Source code' : 'File'} preview`}
           tabIndex={0}
         >
-          <div className="min-w-max">
-            {highlightedLines.map((lineHtml, lineIndex) => (
-              <div
-                className="grid min-h-6 grid-cols-[3.5rem_max-content]"
-                key={`${lineIndex}-${file.path}`}
-              >
-                <span
-                  className="sticky left-0 z-[1] box-border border-r border-white/5 bg-[#1e1e1e] pr-3 text-right leading-6 text-white/35"
-                  aria-hidden="true"
+          {isPdf && previewUrl ? (
+            <iframe
+              src={previewUrl}
+              title={`PDF preview: ${getFileLabel(file.path)}`}
+              className="h-full min-h-[70vh] w-full bg-white"
+            />
+          ) : isImage && previewUrl ? (
+            <div className="relative flex h-full min-h-[50vh] items-center justify-center overflow-auto p-4">
+              <Image
+                src={previewUrl}
+                alt={getFileLabel(file.path)}
+                fill
+                unoptimized
+                sizes="80vw"
+                className="object-contain"
+              />
+            </div>
+          ) : (
+            <div className="min-w-max">
+              {highlightedLines.map((lineHtml, lineIndex) => (
+                <div
+                  className="grid min-h-6 grid-cols-[3.5rem_max-content]"
+                  key={`${lineIndex}-${file.path}`}
                 >
-                  {lineIndex + 1}
-                </span>
-                <code
-                  className="block min-h-6 whitespace-pre px-4 leading-6"
-                  dangerouslySetInnerHTML={{ __html: lineHtml || '&nbsp;' }}
-                />
-              </div>
-            ))}
-          </div>
+                  <span
+                    className="sticky left-0 z-[1] box-border border-r border-white/5 bg-[#1e1e1e] pr-3 text-right leading-6 text-white/35"
+                    aria-hidden="true"
+                  >
+                    {lineIndex + 1}
+                  </span>
+                  <code
+                    className={`block min-h-6 whitespace-pre px-4 leading-6 ${isCode ? '' : 'text-white/85'}`}
+                    dangerouslySetInnerHTML={{ __html: lineHtml || '&nbsp;' }}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
     </aside>
   );

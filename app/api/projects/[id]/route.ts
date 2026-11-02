@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 import {
   deleteUserResource,
   updateUserResource,
-} from '@/server/userResourceApi';
+} from '@/lib/api/resource';
 
 type RouteContext = { params: Promise<{ id: string }> };
 

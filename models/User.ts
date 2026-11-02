@@ -18,6 +18,8 @@ export interface IUserDirectoryItem {
   category: string;
   content?: string;
   remoteUrl?: string;
+  mcpCredentialEnc?: string;
+  mcpTools?: Array<{ name: string; description?: string }>;
   source?: string;
   sourceUrl?: string;
   iconUrl?: string;
@@ -76,6 +78,16 @@ const UserSchema: Schema<IUser> = new Schema(
           category: { type: String, default: 'Other' },
           content: { type: String, default: '' },
           remoteUrl: { type: String, default: '' },
+          mcpCredentialEnc: { type: String, default: '' },
+          mcpTools: {
+            type: [
+              {
+                name: { type: String, required: true },
+                description: { type: String, default: '' },
+              },
+            ],
+            default: [],
+          },
           source: { type: String, default: '' },
           sourceUrl: { type: String, default: '' },
           iconUrl: { type: String, default: '' },

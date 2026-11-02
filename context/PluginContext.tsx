@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useFirebaseAuth } from '@/context/AuthContext';
-import { getAuthHeaders } from '@/lib/authHeaders';
+import { getAuthHeaders } from '@/lib/clientAuth';
 
 export interface PluginRecord {
   _id?: string;
@@ -22,6 +22,8 @@ export interface PluginRecord {
   status?: 'installed' | 'disabled' | 'pending';
   config?: Record<string, any>;
   sourceUrl?: string;
+  mcpEndpoint?: string;
+  mcpBearerToken?: string;
   author?: string;
   userId?: string;
 }
@@ -85,6 +87,10 @@ export function PluginProvider({ children }: { children: ReactNode }) {
       status: input.status ?? 'installed',
       config: input.config ?? {},
       sourceUrl: input.sourceUrl ?? '',
+      ...(input.mcpEndpoint ? { mcpEndpoint: input.mcpEndpoint } : {}),
+      ...(input.mcpBearerToken
+        ? { mcpBearerToken: input.mcpBearerToken }
+        : {}),
       author: input.author ?? 'PXI',
     };
 
@@ -95,12 +101,16 @@ export function PluginProvider({ children }: { children: ReactNode }) {
     });
 
     if (!response.ok) {
-      const message = await response.text();
-      throw new Error(message || 'Unable to create plugin');
+      const error = (await response.json().catch(() => ({}))) as {
+        message?: string;
+      };
+      throw new Error(error.message || 'Unable to create plugin');
     }
 
     const result = (await response.json()) as { plugin?: PluginRecord };
-    const nextPlugin = result.plugin ?? payload;
+    const safePayload = { ...payload };
+    delete safePayload.mcpBearerToken;
+    const nextPlugin = result.plugin ?? safePayload;
     setPlugins((current) => [nextPlugin, ...current]);
     return nextPlugin;
   }, [getIdToken]);

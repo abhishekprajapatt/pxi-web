@@ -15,7 +15,7 @@ import {
   type ProjectFormValues,
 } from '@/components/forms/ProjectForm';
 import SearchOverlay from '@/components/shared/SearchOverlay';
-import ChatActionMenu from '@/components/cards/Menu';
+import ChatActionMenu from '@/components/cards/Action';
 
 const formatProjectDate = (value: string | Date | undefined) => {
   const date = new Date(value || Date.now());

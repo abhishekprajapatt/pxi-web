@@ -10,8 +10,10 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "axios": "^1.8.4",
     "clsx": "^2.1.1",
+    "fflate": "^0.8.3",
     "firebase": "^12.16.0",
     "google-auth-library": "^11.1.0",
     "jsonwebtoken": "^9.0.2",
@@ -19,6 +21,7 @@
     "lucide-react": "^0.454.0",
     "mongoose": "^8.13.2",
     "next": "15.5.21",
+    "officeparser": "^8.4.1",
     "openai": "^4.91.1",
     "prismjs": "^1.29.0",
     "react": "^19.2.7",
@@ -28,6 +31,7 @@
     "react-markdown": "^10.1.0",
     "react-speech-recognition": "^3.10.0",
     "regenerator-runtime": "^0.14.1",
+    "remark-gfm": "^4.0.1",
     "tailwind-merge": "^2.5.4",
     "tailwindcss-animate": "^1.0.7"
   },

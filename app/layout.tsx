@@ -1,7 +1,7 @@
 import './globals.css';
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { cn } from '@/lib/utils';
+import { cn } from '@/lib/utils/utils';
 import { Inter, Syne, Geist } from 'next/font/google';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from '@/context/AuthContext';
@@ -53,10 +53,10 @@ export default function RootLayout({ children }: RootLayoutProps) {
           <AIModelsProvider>
             <ChatsProvider>
               <ProjectsProvider>
-                <AppContextProvider>
+                <ConnectorsProvider>
                   <SkillsProvider>
-                    <ConnectorsProvider>
-                      <PluginProvider>
+                    <PluginProvider>
+                      <AppContextProvider>
                         <Toaster
                           toastOptions={{
                             success: {
@@ -77,10 +77,10 @@ export default function RootLayout({ children }: RootLayoutProps) {
                           {children}
                         </Suspense>
                         <CookieConsent />
-                      </PluginProvider>
-                    </ConnectorsProvider>
+                      </AppContextProvider>
+                    </PluginProvider>
                   </SkillsProvider>
-                </AppContextProvider>
+                </ConnectorsProvider>
               </ProjectsProvider>
             </ChatsProvider>
           </AIModelsProvider>

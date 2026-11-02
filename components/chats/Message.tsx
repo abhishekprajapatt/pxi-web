@@ -10,6 +10,7 @@ import 'prismjs/components/prism-bash';
 import Image from 'next/image';
 import toast from 'react-hot-toast';
 import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { assets } from '@/public/assets/assets';
 import {
   Copy,
@@ -34,7 +35,8 @@ import React, {
 } from 'react';
 import { useAppContext } from '@/context/AppContext';
 import { useVoiceConversation } from '@/hooks/useConversation';
-import type { ProjectFileArtifact } from '@/components/cards/CodePreview';
+import type { PreviewFile } from '@/components/cards/Preview';
+import type { ChatFileAttachment } from '@/store/slice/chatSlice';
 interface TooltipProps {
   text: string;
   children: ReactNode;
@@ -51,17 +53,376 @@ const Tooltip: React.FC<TooltipProps> = ({ text, children }) => {
   );
 };
 
+interface LinkPreviewMetadata {
+  title: string;
+  description: string;
+  image: string | null;
+  type?: 'product' | 'webpage';
+  siteName?: string;
+  price?: string | null;
+  currency?: string | null;
+}
+
+const linkPreviewCache = new Map<string, LinkPreviewMetadata>();
+const linkPreviewInflight = new Map<
+  string,
+  Promise<LinkPreviewMetadata | null>
+>();
+
+function fetchLinkPreview(url: string): Promise<LinkPreviewMetadata | null> {
+  const cached = linkPreviewCache.get(url);
+  if (cached) return Promise.resolve(cached);
+  const inflight = linkPreviewInflight.get(url);
+  if (inflight) return inflight;
+
+  const request = fetch(`/api/link-preview?url=${encodeURIComponent(url)}`, {
+    signal: AbortSignal.timeout(9000),
+  })
+    .then(async (response) => {
+      if (!response.ok) throw new Error('Link preview is unavailable');
+      const metadata = (await response.json()) as LinkPreviewMetadata;
+      linkPreviewCache.set(url, metadata);
+      return metadata;
+    })
+    .catch(() => {
+      const fallback: LinkPreviewMetadata = {
+        title: new URL(url).hostname,
+        description: '',
+        image: null,
+      };
+      linkPreviewCache.set(url, fallback);
+      return fallback;
+    })
+    .finally(() => linkPreviewInflight.delete(url));
+  linkPreviewInflight.set(url, request);
+  return request;
+}
+
+function getExternalUrl(value?: string): URL | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+function isImageUrl(value?: string): boolean {
+  const url = getExternalUrl(value);
+  if (!url || url.protocol !== 'https:') return false;
+  const hostname = url.hostname.toLowerCase();
+  if (
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname.endsWith('.local') ||
+    hostname === '::1' ||
+    /^10\.|^127\.|^192\.168\.|^169\.254\./.test(hostname) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(hostname)
+  ) {
+    return false;
+  }
+  return /\.(?:avif|gif|jpe?g|png|webp)$/i.test(url.pathname);
+}
+
+function getMapEmbedUrl(url: URL): string | null {
+  const host = url.hostname.toLowerCase();
+  if (
+    host === 'google.com' ||
+    host === 'www.google.com' ||
+    host === 'maps.google.com'
+  ) {
+    if (!url.pathname.includes('/maps')) return null;
+    let pathQuery = '';
+    try {
+      pathQuery = decodeURIComponent(
+        url.pathname.split('/').filter(Boolean).slice(2).join(' '),
+      );
+    } catch {
+      pathQuery = url.pathname.split('/').filter(Boolean).slice(2).join(' ');
+    }
+    const query =
+      url.searchParams.get('q') ||
+      url.searchParams.get('query') ||
+      pathQuery ||
+      url.pathname.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/)?.slice(1).join(',');
+    return query
+      ? `https://www.google.com/maps?output=embed&q=${encodeURIComponent(query)}`
+      : null;
+  }
+
+  if (host !== 'openstreetmap.org' && !host.endsWith('.openstreetmap.org')) {
+    return null;
+  }
+  const hashCoordinates = url.hash.match(
+    /#map=(\d+)\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)/,
+  );
+  const latitude = Number(
+    url.searchParams.get('mlat') || hashCoordinates?.[2] || '',
+  );
+  const longitude = Number(
+    url.searchParams.get('mlon') || hashCoordinates?.[3] || '',
+  );
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    Math.abs(latitude) > 90 ||
+    Math.abs(longitude) > 180
+  ) {
+    return null;
+  }
+  const zoom = Math.min(18, Math.max(3, Number(hashCoordinates?.[1] || 12)));
+  const latitudeSpan = 180 / 2 ** zoom;
+  const longitudeSpan =
+    Math.min(180, 180 / 2 ** zoom / Math.max(0.2, Math.cos((latitude * Math.PI) / 180))) *
+    2;
+  const bbox = [
+    longitude - longitudeSpan,
+    latitude - latitudeSpan,
+    longitude + longitudeSpan,
+    latitude + latitudeSpan,
+  ].join('%2C');
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${latitude}%2C${longitude}`;
+}
+
+function getVideoEmbedUrl(url: URL): string | null {
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  let videoId: string | null = null;
+  if (host === 'youtu.be') videoId = url.pathname.split('/').filter(Boolean)[0] || null;
+  if (host === 'youtube.com' || host === 'm.youtube.com') {
+    videoId =
+      url.searchParams.get('v') ||
+      url.pathname.match(/^\/(?:embed|shorts)\/([\w-]+)/)?.[1] ||
+      null;
+  }
+  return videoId && /^[\w-]{11}$/.test(videoId)
+    ? `https://www.youtube-nocookie.com/embed/${videoId}`
+    : null;
+}
+
+function LinkPreview({
+  href,
+  children,
+  allowMetadataPreview,
+}: {
+  href?: string;
+  children: ReactNode;
+  allowMetadataPreview: boolean;
+}) {
+  const url = useMemo(() => getExternalUrl(href), [href]);
+  const urlKey = url?.href || '';
+  const isImage = isImageUrl(urlKey);
+  const mapEmbedUrl = url ? getMapEmbedUrl(url) : null;
+  const videoEmbedUrl = url ? getVideoEmbedUrl(url) : null;
+  const [metadata, setMetadata] = useState<LinkPreviewMetadata | null>(
+    () => linkPreviewCache.get(urlKey) || null,
+  );
+
+  useEffect(() => {
+    if (
+      !allowMetadataPreview ||
+      !urlKey ||
+      isImage ||
+      mapEmbedUrl ||
+      videoEmbedUrl ||
+      metadata
+    ) {
+      return;
+    }
+    const cached = linkPreviewCache.get(urlKey);
+    if (cached) {
+      setMetadata(cached);
+      return;
+    }
+    let active = true;
+    void fetchLinkPreview(urlKey).then((result) => {
+      if (active && result) setMetadata(result);
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    allowMetadataPreview,
+    isImage,
+    mapEmbedUrl,
+    metadata,
+    urlKey,
+    videoEmbedUrl,
+  ]);
+
+  if (!url) {
+    if (href?.startsWith('mailto:') || href?.startsWith('tel:')) {
+      return (
+        <a href={href} className="text-blue-300 underline underline-offset-2">
+          {children}
+        </a>
+      );
+    }
+    return <span className="break-all">{children}</span>;
+  }
+
+  const linkProps = {
+    href: url.href,
+    target: '_blank',
+    rel: 'noopener noreferrer nofollow',
+  } as const;
+  const label = metadata?.title || children || url.hostname;
+
+  if (isImage) {
+    return (
+      <a
+        {...linkProps}
+        className="my-2 inline-flex max-w-full flex-col overflow-hidden rounded-xl border border-white/10 bg-white/[.03] align-top"
+      >
+        <Image
+          src={url.href}
+          alt={typeof children === 'string' ? children : 'Linked image'}
+          width={720}
+          height={480}
+          unoptimized
+          className="max-h-[420px] max-w-full object-contain"
+        />
+        {children && (
+          <span className="px-3 py-2 text-sm text-white/70">{children}</span>
+        )}
+      </a>
+    );
+  }
+
+  if (mapEmbedUrl || videoEmbedUrl) {
+    return (
+      <span className="my-3 block w-full max-w-2xl overflow-hidden rounded-xl border border-white/10 bg-[#151515]">
+        <iframe
+          src={mapEmbedUrl || videoEmbedUrl || undefined}
+          title={mapEmbedUrl ? `Map: ${String(label)}` : `Video: ${String(label)}`}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          allowFullScreen
+          className={`w-full ${mapEmbedUrl ? 'h-64 sm:h-80' : 'aspect-video'}`}
+        />
+        <a
+          {...linkProps}
+          className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-white/85 hover:bg-white/[.04]"
+        >
+          <span className="min-w-0 truncate font-medium">{label}</span>
+          <span className="shrink-0 text-xs text-blue-300">Open link ↗</span>
+        </a>
+      </span>
+    );
+  }
+
+  const product = metadata?.type === 'product';
+  return (
+    <a
+      {...linkProps}
+      className="my-2 flex max-w-2xl gap-3 overflow-hidden rounded-xl border border-white/10 bg-white/[.03] p-3 no-underline transition hover:border-white/25 hover:bg-white/[.06]"
+    >
+      {metadata?.image ? (
+        <Image
+          src={metadata.image}
+          alt=""
+          width={120}
+          height={120}
+          unoptimized
+          className="h-24 w-24 shrink-0 rounded-lg bg-black/20 object-cover"
+        />
+      ) : (
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-white/[.06] text-xs font-semibold uppercase text-white/60">
+          {url.hostname.replace(/^www\./, '').slice(0, 3)}
+        </span>
+      )}
+      <span className="min-w-0 flex-1 self-center">
+        {product && (
+          <span className="mb-1 block text-[10px] uppercase tracking-wider text-emerald-300">
+            Product
+          </span>
+        )}
+        <span className="block truncate text-sm font-semibold text-white">
+          {label}
+        </span>
+        {product && metadata?.price && (
+          <span className="mt-1 block text-sm font-semibold text-emerald-300">
+            {metadata.currency ? `${metadata.currency} ` : ''}
+            {metadata.price}
+          </span>
+        )}
+        {metadata?.description && (
+          <span className="mt-1 line-clamp-2 block text-xs text-white/55">
+            {metadata.description}
+          </span>
+        )}
+        <span className="mt-1 block truncate text-[11px] text-blue-300">
+          {metadata?.siteName || url.hostname} · Open link ↗
+        </span>
+      </span>
+    </a>
+  );
+}
+
+function LinkedImage({ src, alt }: { src?: string; alt?: string }) {
+  const imageUrl = getExternalUrl(src);
+  if (!imageUrl || !isImageUrl(imageUrl.href)) {
+    return <span>{alt || 'Image preview unavailable'}</span>;
+  }
+  return (
+    <a
+      href={imageUrl.href}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      className="my-2 inline-flex max-w-full overflow-hidden rounded-xl border border-white/10"
+    >
+      <Image
+        src={imageUrl.href}
+        alt={alt || 'Linked image'}
+        width={720}
+        height={480}
+        unoptimized
+        className="max-h-[420px] max-w-full object-contain"
+      />
+    </a>
+  );
+}
+
+function isImageGallery(children: ReactNode): boolean {
+  const elements = React.Children.toArray(children).filter((child) => {
+    return !(typeof child === 'string' && !child.trim());
+  });
+  return (
+    elements.length > 1 &&
+    elements.every(
+      (child) => {
+        if (!React.isValidElement<{ href?: string; src?: string }>(child)) {
+          return false;
+        }
+        return (
+          (child.type === LinkPreview && isImageUrl(child.props.href)) ||
+          (child.type === LinkedImage && isImageUrl(child.props.src))
+        );
+      },
+    )
+  );
+}
+
 interface ChatMessage {
   role: string;
   content: string;
 }
 interface SelectedChat {
-  messages: Array<ChatMessage & { images?: string[] }>;
+  messages: Array<
+    ChatMessage & {
+      images?: string[];
+      files?: ChatFileAttachment[];
+      plugins?: Array<{ id: string; name: string }>;
+    }
+  >;
 }
 interface AppContextType {
   editAndResendMessage: (index: number, content: string) => void;
   selectedChat: SelectedChat | null;
-  setSelectedCodeFile: (file: ProjectFileArtifact | null) => void;
+  setSelectedPreviewFile: React.Dispatch<
+    React.SetStateAction<PreviewFile | null>
+  >;
   user: {
     displayName: string | null;
     photoURL: string | null;
@@ -74,6 +435,8 @@ interface MessageProps {
   role: string;
   content: string;
   images?: string[];
+  files?: ChatFileAttachment[];
+  plugins?: Array<{ id: string; name: string }>;
   index: number;
   messageId: string;
   isWriting: boolean;
@@ -84,7 +447,7 @@ interface MessageProps {
 }
 
 function getProjectFileArtifacts(content: string) {
-  const files: ProjectFileArtifact[] = [];
+  const files: PreviewFile[] = [];
   const body = content.replace(
     /```([^\r\n`]*)\r?\n([\s\S]*?)```/g,
     (block, info: string, rawCode: string) => {
@@ -148,7 +511,7 @@ function getFileLabel(path: string) {
   return path.split('/').at(-1) || path;
 }
 
-function getFileTypeLabel(file: ProjectFileArtifact) {
+function getFileTypeLabel(file: PreviewFile) {
   const extension = file.path.split('.').at(-1)?.toUpperCase();
   const type = ['md', 'mdx', 'txt', 'json', 'yml', 'yaml'].includes(
     extension?.toLowerCase() || '',
@@ -165,6 +528,8 @@ const Message: React.FC<MessageProps> = ({
   setExpand,
   content,
   images = [],
+  files = [],
+  plugins = [],
   index,
   messageId,
   isWriting,
@@ -177,6 +542,7 @@ const Message: React.FC<MessageProps> = ({
   const [isPlayingAudio, setIsPlayingAudio] = useState<boolean>(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const latestResponseEndRef = React.useRef<HTMLDivElement>(null);
+  const previewedLinksRef = React.useRef(new Set<string>());
   const { body: projectMessageBody, files: projectFiles } = useMemo(
     () => getProjectFileArtifacts(content),
     [content],
@@ -184,7 +550,7 @@ const Message: React.FC<MessageProps> = ({
   const {
     editAndResendMessage,
     selectedChat,
-    setSelectedCodeFile,
+    setSelectedPreviewFile,
     user,
     speak,
     isSpeaking,
@@ -203,6 +569,16 @@ const Message: React.FC<MessageProps> = ({
       setIsPlayingAudio(false);
     },
   });
+  const canPreviewLink = (href?: string): boolean => {
+    const url = getExternalUrl(href);
+    if (!url || isImageUrl(url.href) || getMapEmbedUrl(url) || getVideoEmbedUrl(url)) {
+      return false;
+    }
+    if (previewedLinksRef.current.has(url.href)) return true;
+    if (previewedLinksRef.current.size >= 8) return false;
+    previewedLinksRef.current.add(url.href);
+    return true;
+  };
 
   useEffect(() => {
     if (!previewImage) return;
@@ -298,11 +674,16 @@ const Message: React.FC<MessageProps> = ({
     setEditedContent(content);
   };
   const handleSend = (): void => {
-    if (editedContent.trim() || images.length > 0) {
+    if (
+      editedContent.trim() ||
+      images.length > 0 ||
+      files.length > 0 ||
+      plugins.length > 0
+    ) {
       editAndResendMessage(
         index,
-        images.length > 0
-          ? JSON.stringify({ prompt: editedContent, images })
+        images.length > 0 || files.length > 0 || plugins.length > 0
+          ? JSON.stringify({ prompt: editedContent, images, files, plugins })
           : editedContent,
       );
       setIsEditing(false);
@@ -328,8 +709,17 @@ const Message: React.FC<MessageProps> = ({
             ? JSON.stringify({
                 prompt: userMessage.content,
                 images: userMessage.images,
+                files: userMessage.files || [],
+                plugins: userMessage.plugins || [],
               })
-            : userMessage.content,
+            : userMessage.files?.length || userMessage.plugins?.length
+              ? JSON.stringify({
+                  prompt: userMessage.content,
+                  images: [],
+                  files: userMessage.files || [],
+                  plugins: userMessage.plugins || [],
+                })
+              : userMessage.content,
         );
       }
     }
@@ -340,7 +730,7 @@ const Message: React.FC<MessageProps> = ({
     toast.success('Code copied to clipboard!');
   };
 
-  const downloadProjectFile = (file: ProjectFileArtifact): void => {
+  const downloadProjectFile = (file: PreviewFile): void => {
     const url = URL.createObjectURL(
       new Blob([file.code], { type: 'text/plain;charset=utf-8' }),
     );
@@ -586,6 +976,39 @@ ${finalHtml}
             ))}
           </div>
         )}
+        {role === 'user' && (files.length > 0 || plugins.length > 0) && (
+          <div className="mb-2 flex max-w-full flex-wrap justify-end gap-2 self-end">
+            {files.map((file, fileIndex) => (
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedPreviewFile({
+                    path: file.name,
+                    language:
+                      file.name.split('.').pop()?.toLowerCase() || 'text',
+                    code: file.content,
+                    previewUrl: file.previewUrl,
+                    mimeType: file.mimeType,
+                  })
+                }
+                key={`${file.name}-${fileIndex}`}
+                title={file.name}
+                className="max-w-56 truncate rounded-lg border border-white/15 bg-[#202124] px-3 py-2 text-xs text-white/80 transition hover:border-white/35 hover:bg-white/10"
+                aria-label={`Preview attached file ${file.name}`}
+              >
+                {file.name}
+              </button>
+            ))}
+            {plugins.map((plugin) => (
+              <span
+                key={plugin.id}
+                className="rounded-lg border border-blue-400/20 bg-blue-950/30 px-3 py-2 text-xs text-blue-100"
+              >
+                {plugin.name}
+              </span>
+            ))}
+          </div>
+        )}
         <div
           className={`group relative flex py-3 ${
             role === 'user'
@@ -740,7 +1163,25 @@ ${finalHtml}
               <div className="space-y-4 w-full overflow-hidden">
                 <div className="prose prose-invert max-w-none">
                   <Markdown
+                    remarkPlugins={[remarkGfm]}
                     components={{
+                      a: ({ href, children }) => (
+                        <LinkPreview
+                          href={href}
+                          allowMetadataPreview={canPreviewLink(href)}
+                        >
+                          {children}
+                        </LinkPreview>
+                      ),
+                      img: ({ src, alt }) => <LinkedImage src={src} alt={alt} />,
+                      p: ({ children, ...props }) =>
+                        isImageGallery(children) ? (
+                          <div className="my-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {children}
+                          </div>
+                        ) : (
+                          <p {...props}>{children}</p>
+                        ),
                       code: ({ className, children, ...props }) => (
                         <code className={className} {...props}>
                           {children}
@@ -805,7 +1246,7 @@ ${finalHtml}
                         </div>
                         <button
                           type="button"
-                          onClick={() => setSelectedCodeFile(file)}
+                          onClick={() => setSelectedPreviewFile(file)}
                           className="min-w-0 flex-1 text-left"
                           aria-label={`Open ${file.path}`}
                         >

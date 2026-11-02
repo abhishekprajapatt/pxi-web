@@ -1,6 +1,6 @@
 import Chat from '@/models/Chat';
 import connectDB from '@/database/db';
-import { getUserIdFromRequest } from '@/server/auth';
+import { getUserIdFromRequest } from '@/lib/api/auth';
 import Project from '@/models/Project';
 import { NextRequest, NextResponse } from 'next/server';
 

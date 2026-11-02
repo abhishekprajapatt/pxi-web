@@ -8,6 +8,13 @@ interface StoredChat {
     role: 'user' | 'assistant';
     content: string;
     images?: string[];
+    files?: Array<{
+      name: string;
+      content: string;
+      previewUrl?: string;
+      mimeType?: string;
+    }>;
+    plugins?: Array<{ id: string; name: string }>;
     timestamp: number;
     _id?: string;
   }>;

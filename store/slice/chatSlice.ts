@@ -4,10 +4,19 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   images?: string[];
+  files?: ChatFileAttachment[];
+  plugins?: Array<{ id: string; name: string }>;
   timestamp: number;
   _id?: string;
   id?: string;
   isVoiceMessage?: boolean;
+}
+
+export interface ChatFileAttachment {
+  name: string;
+  content: string;
+  previewUrl?: string;
+  mimeType?: string;
 }
 
 export interface Chat {

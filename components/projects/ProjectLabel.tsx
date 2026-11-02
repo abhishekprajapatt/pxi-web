@@ -4,7 +4,7 @@ import React, { useState, useRef } from 'react';
 import toast from 'react-hot-toast';
 
 import { assets } from '@/public/assets/assets';
-import Menu from '@/components/cards/Menu';
+import Menu from '@/components/cards/Action';
 import { useProjectsContext } from '@/context/ProjectsContext';
 
 interface OpenMenu {

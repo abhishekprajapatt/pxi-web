@@ -7,7 +7,7 @@ import axios, { AxiosResponse } from 'axios';
 import { useAppContext } from '@/context/AppContext';
 import { useFirebaseAuth } from '@/context/AuthContext';
 import React, { useState, useEffect, useRef } from 'react';
-import ChatActionMenu from '@/components/cards/Menu';
+import ChatActionMenu from '@/components/cards/Action';
 
 interface ChatMessage {
   role: 'user' | 'assistant';

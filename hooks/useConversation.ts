@@ -10,7 +10,7 @@ import {
   convertSpeechToTextAPI,
   convertTextToSpeechAPI,
   audioBlobToBase64,
-} from '@/lib/voiceUtils';
+} from '@/lib/voice';
 export interface UseVoiceConversationOptions {
   onTranscript?: (transcript: string, isFinal: boolean) => void;
   onError?: (error: string) => void;

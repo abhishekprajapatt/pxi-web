@@ -10,10 +10,8 @@ import { useRouter } from 'next/navigation';
 import { usePathname } from 'next/navigation';
 import axios, { type AxiosResponse } from 'axios';
 import type { StaticImageData } from 'next/image';
-import { convertTextToSpeechAPI } from '@/lib/voiceUtils';
-import CodePreview, {
-  type ProjectFileArtifact,
-} from '@/components/cards/CodePreview';
+import { convertTextToSpeechAPI } from '@/lib/voice';
+import Preview, { type PreviewFile } from '@/components/cards/Preview';
 import {
   createContext,
   useContext,
@@ -36,7 +34,7 @@ import {
   clearTempChats,
   getSelectedChatId,
   setSelectedChatId,
-} from '@/lib/localStorageUtils';
+} from '@/lib/localStorage';
 import {
   type Chat,
   type ChatMessage as Message,
@@ -74,9 +72,9 @@ interface AppContextValue {
   expand: boolean;
   setExpand: React.Dispatch<React.SetStateAction<boolean>>;
   installApp: () => Promise<'accepted' | 'dismissed' | 'unavailable' | 'installed'>;
-  selectedCodeFile: ProjectFileArtifact | null;
-  setSelectedCodeFile: React.Dispatch<
-    React.SetStateAction<ProjectFileArtifact | null>
+  selectedPreviewFile: PreviewFile | null;
+  setSelectedPreviewFile: React.Dispatch<
+    React.SetStateAction<PreviewFile | null>
   >;
   user: any;
   chats: Chat[];
@@ -164,8 +162,8 @@ export const AppContextProvider: React.FC<AppContextProviderProps> = ({
   const router = useRouter();
   const pathname = usePathname();
   const [expand, setExpand] = useState(false);
-  const [selectedCodeFile, setSelectedCodeFile] =
-    useState<ProjectFileArtifact | null>(null);
+  const [selectedPreviewFile, setSelectedPreviewFile] =
+    useState<PreviewFile | null>(null);
   const {
     chats,
     selectedChat,
@@ -214,7 +212,7 @@ export const AppContextProvider: React.FC<AppContextProviderProps> = ({
     useState<BeforeInstallPromptEvent | null>(null);
 
   useEffect(() => {
-    setSelectedCodeFile(null);
+    setSelectedPreviewFile(null);
   }, [pathname]);
 
   useEffect(() => {
@@ -992,8 +990,8 @@ export const AppContextProvider: React.FC<AppContextProviderProps> = ({
     expand,
     setExpand,
     installApp,
-    selectedCodeFile,
-    setSelectedCodeFile,
+    selectedPreviewFile,
+    setSelectedPreviewFile,
     user: firebaseUser,
     chats,
     setChats,
@@ -1061,10 +1059,10 @@ export const AppContextProvider: React.FC<AppContextProviderProps> = ({
         >
           {children}
         </div>
-        {selectedCodeFile && (
-          <CodePreview
-            file={selectedCodeFile}
-            onClose={() => setSelectedCodeFile(null)}
+        {selectedPreviewFile && (
+          <Preview
+            file={selectedPreviewFile}
+            onClose={() => setSelectedPreviewFile(null)}
           />
         )}
       </div>

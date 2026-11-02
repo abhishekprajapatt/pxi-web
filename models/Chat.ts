@@ -4,6 +4,13 @@ interface IMessage {
   role: string;
   content: string;
   images?: string[];
+  files?: Array<{
+    name: string;
+    content: string;
+    previewUrl?: string;
+    mimeType?: string;
+  }>;
+  plugins?: Array<{ id: string; name: string }>;
   timestamp: number;
   isVoiceMessage?: boolean;
 }
@@ -25,6 +32,21 @@ const ChatSchema: Schema<IChat> = new Schema(
         role: { type: String, required: true },
         content: { type: String, required: true },
         images: { type: [String], default: undefined },
+        files: {
+          type: [
+            {
+              name: String,
+              content: String,
+              previewUrl: String,
+              mimeType: String,
+            },
+          ],
+          default: undefined,
+        },
+        plugins: {
+          type: [{ id: String, name: String }],
+          default: undefined,
+        },
         timestamp: { type: Number, required: true },
         isVoiceMessage: { type: Boolean, default: false },
       },

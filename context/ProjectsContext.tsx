@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useFirebaseAuth } from '@/context/AuthContext';
-import { getAuthHeaders } from '@/lib/authHeaders';
+import { getAuthHeaders } from '@/lib/clientAuth';
 
 export interface ProjectRecord {
   _id?: string;

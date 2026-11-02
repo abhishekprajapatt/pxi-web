@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 
-import { directoryPatch } from '@/server/directoryApi';
+import { directoryPatch } from '@/lib/api/directory';
 
 type RouteContext = { params: Promise<{ id: string }> };
 

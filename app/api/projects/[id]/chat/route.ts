@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/database/db';
 import Chat from '@/models/Chat';
 import Project from '@/models/Project';
-import { getUserIdFromRequest } from '@/server/auth';
+import { getUserIdFromRequest } from '@/lib/api/auth';
 
 type RouteContext = { params: Promise<{ id: string }> };
 

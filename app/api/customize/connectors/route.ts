@@ -4,7 +4,7 @@ import {
   directoryGet,
   directoryPatch,
   directoryPost,
-} from '@/server/directoryApi';
+} from '@/lib/api/directory';
 
 export const GET = (req: NextRequest) => directoryGet(req, 'connectors');
 export const POST = (req: NextRequest) => directoryPost(req, 'connectors');

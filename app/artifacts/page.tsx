@@ -3,6 +3,9 @@
 import { useEffect, useState } from 'react';
 import { Code2, MoreVertical, Plus, X } from 'lucide-react';
 import WorkspaceShell from '@/components/projects/WorkspaceShell';
+import { useFirebaseAuth } from '@/context/AuthContext';
+import { getAuthHeaders } from '@/lib/clientAuth';
+import toast from 'react-hot-toast';
 
 interface Artifact {
   id: string;
@@ -16,36 +19,98 @@ export default function ArtifactsPage() {
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
+  const [saving, setSaving] = useState(false);
+  const { getIdToken, isAuthenticated, loading: authLoading } = useFirebaseAuth();
+
   useEffect(() => {
-    const saved = window.localStorage.getItem('prajapatt-artifacts');
-    if (saved) {
-      const storedArtifacts = JSON.parse(saved) as Artifact[];
-      const userArtifacts = storedArtifacts.filter(
-        (artifact) => !['welcome', 'starter-code'].includes(artifact.id),
-      );
-      setArtifacts(userArtifacts);
-      window.localStorage.setItem(
-        'prajapatt-artifacts',
-        JSON.stringify(userArtifacts),
-      );
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      try {
+        const saved = window.localStorage.getItem('prajapatt-artifacts');
+        if (saved) {
+          const storedArtifacts = JSON.parse(saved) as Artifact[];
+          const userArtifacts = storedArtifacts.filter(
+            (artifact) => !['welcome', 'starter-code'].includes(artifact.id),
+          );
+          setArtifacts(userArtifacts);
+          window.localStorage.setItem(
+            'prajapatt-artifacts',
+            JSON.stringify(userArtifacts),
+          );
+        }
+      } catch {
+        toast.error('Could not load saved artifacts');
+      }
+      return;
     }
-  }, []);
-  const createArtifact = () => {
+
+    void (async () => {
+      try {
+        const response = await fetch('/api/artifacts', {
+          cache: 'no-store',
+          headers: await getAuthHeaders(getIdToken),
+        });
+        if (!response.ok) {
+          throw new Error('Could not load saved artifacts');
+        }
+        const result = (await response.json()) as {
+          artifacts?: Artifact[];
+        };
+        setArtifacts(result.artifacts ?? []);
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : 'Could not load saved artifacts',
+        );
+      }
+    })();
+  }, [authLoading, getIdToken, isAuthenticated]);
+
+  const createArtifact = async () => {
     if (!title.trim()) return;
-    const next = [
-      {
+    setSaving(true);
+    try {
+      const newArtifact = {
         id: crypto.randomUUID(),
         title: title.trim(),
         type: 'Document',
         content: 'Start writing your artifact here.',
-        updatedAt: 'Just now',
-      },
-      ...artifacts,
-    ];
-    setArtifacts(next);
-    window.localStorage.setItem('prajapatt-artifacts', JSON.stringify(next));
-    setTitle('');
-    setCreating(false);
+        updatedAt: new Date().toISOString(),
+      };
+      if (isAuthenticated) {
+        const response = await fetch('/api/artifacts', {
+          method: 'POST',
+          headers: await getAuthHeaders(getIdToken, true),
+          body: JSON.stringify({
+            title: newArtifact.title,
+            type: newArtifact.type,
+            content: newArtifact.content,
+          }),
+        });
+        if (!response.ok) {
+          const result = (await response.json().catch(() => ({}))) as {
+            message?: string;
+          };
+          throw new Error(result.message || 'Could not create artifact');
+        }
+        const result = (await response.json()) as { artifact: Artifact };
+        setArtifacts((current) => [result.artifact, ...current]);
+      } else {
+        const next = [newArtifact, ...artifacts];
+        setArtifacts(next);
+        window.localStorage.setItem(
+          'prajapatt-artifacts',
+          JSON.stringify(next),
+        );
+      }
+      setTitle('');
+      setCreating(false);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Could not create artifact',
+      );
+    } finally {
+      setSaving(false);
+    }
   };
   return (
     <WorkspaceShell
@@ -113,11 +178,11 @@ export default function ArtifactsPage() {
             <button
               type="button"
               onClick={createArtifact}
-              disabled={!title.trim()}
+              disabled={!title.trim() || saving}
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-sm text-black disabled:opacity-40"
             >
               <Plus size={16} />
-              Create artifact
+              {saving ? 'Saving…' : 'Create artifact'}
             </button>
           </div>
         </div>
