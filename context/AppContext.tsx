@@ -82,6 +82,7 @@ interface AppContextValue {
   selectedChat: Chat | null;
   setSelectedChat: React.Dispatch<React.SetStateAction<Chat | null>>;
   fetchUserChats: () => Promise<void>;
+  isFetchingChats: boolean;
   createNewChat: () => Promise<void>;
   deleteChat: (chatId: string) => Promise<boolean>;
   renameChat: (chatId: string, newName: string) => Promise<void>;
@@ -178,6 +179,7 @@ export const AppContextProvider: React.FC<AppContextProviderProps> = ({
     textUpdateTimeouts,
     setTextUpdateTimeouts,
     fetchUserChats,
+    isFetchingChats,
     createNewChat,
     deleteChat,
     renameChat,
@@ -998,6 +1000,7 @@ export const AppContextProvider: React.FC<AppContextProviderProps> = ({
     selectedChat,
     setSelectedChat,
     fetchUserChats,
+    isFetchingChats,
     createNewChat,
     deleteChat,
     renameChat,

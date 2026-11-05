@@ -68,6 +68,7 @@ interface AppContextType {
   >;
   chats: Chat[];
   fetchUserChats: () => Promise<void>;
+  isFetchingChats: boolean;
   selectedChat: Chat | null;
   isClient: boolean;
   setSelectedChat: (chat: Chat | null) => void;
@@ -79,17 +80,47 @@ interface SidebarProps {
   setExpand: (expand: boolean) => void;
 }
 
+function SidebarLoadingRows({ count }: { count: number }) {
+  return (
+    <div
+      role="status"
+      aria-label="Loading sidebar items"
+      className="space-y-2 px-2 py-2"
+    >
+      {Array.from({ length: count }, (_, index) => (
+        <div
+          key={index}
+          aria-hidden="true"
+          className="flex h-8 items-center gap-3"
+        >
+          <span className="h-4 w-4 shrink-0 animate-pulse rounded bg-white/10" />
+          <span
+            className={`h-3 animate-pulse rounded bg-white/10 ${
+              index % 3 === 0 ? 'w-3/4' : index % 3 === 1 ? 'w-1/2' : 'w-2/3'
+            }`}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const Sidebar: React.FC<SidebarProps> = ({ expand, setExpand }) => {
   const resizeStartRef = useRef<{ x: number; width: number } | null>(null);
   const [sidebarWidth, setSidebarWidth] = useState(256);
   const [isResizing, setIsResizing] = useState(false);
   const { signOut } = useFirebaseAuth();
-  const { projects: projectRecords, createProject } = useProjectsContext();
+  const {
+    projects: projectRecords,
+    createProject,
+    loading: projectsLoading,
+  } = useProjectsContext();
   const router = useRouter();
   const {
     user,
     chats,
     fetchUserChats,
+    isFetchingChats,
     selectedChat,
     isClient,
     setSelectedChat,
@@ -654,7 +685,9 @@ const Sidebar: React.FC<SidebarProps> = ({ expand, setExpand }) => {
                 </div>
                 {projectsOpen && (
                   <div className="space-y-1 px-1">
-                    {projectRecords.length === 0 ? (
+                    {projectsLoading ? (
+                      <SidebarLoadingRows count={3} />
+                    ) : projectRecords.length === 0 ? (
                       <p className="px-2 py-2 text-sm text-white/35">
                         No projects
                       </p>
@@ -746,7 +779,9 @@ const Sidebar: React.FC<SidebarProps> = ({ expand, setExpand }) => {
                 </button>
                 {sessionsOpen && (
                   <div className="mt-1">
-                    {searchQuery.trim() ? (
+                    {isFetchingChats ? (
+                      <SidebarLoadingRows count={5} />
+                    ) : searchQuery.trim() ? (
                       <div>
                         {standaloneChats
                           .filter((chat) =>

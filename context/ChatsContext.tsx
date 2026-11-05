@@ -56,6 +56,7 @@ interface ChatsContextValue {
   setChats: React.Dispatch<React.SetStateAction<Chat[]>>;
   setSelectedChat: React.Dispatch<React.SetStateAction<Chat | null>>;
   fetchUserChats: () => Promise<void>;
+  isFetchingChats: boolean;
   createNewChat: () => Promise<void>;
   deleteChat: (chatId: string) => Promise<boolean>;
   renameChat: (chatId: string, newName: string) => Promise<void>;
@@ -124,11 +125,13 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
   const [textUpdateTimeouts, setTextUpdateTimeouts] = useState<
     ReturnType<typeof setTimeout>[]
   >([]);
+  const [isFetchingChats, setIsFetchingChats] = useState(true);
   const fetchInFlightRef = useRef(false);
 
   const fetchUserChats = useCallback(async (): Promise<void> => {
     if (fetchInFlightRef.current) return;
     fetchInFlightRef.current = true;
+    setIsFetchingChats(true);
 
     try {
       let chatsData: Chat[] = [];
@@ -169,6 +172,7 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
       console.log('Error in fetchUserChats:', error);
     } finally {
       fetchInFlightRef.current = false;
+      setIsFetchingChats(false);
     }
   }, [getIdToken, isAuthenticated, setChats]);
 
@@ -856,6 +860,7 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
       setChats,
       setSelectedChat,
       fetchUserChats,
+      isFetchingChats,
       createNewChat,
       deleteChat,
       renameChat,
@@ -879,6 +884,7 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
       setChats,
       setSelectedChat,
       fetchUserChats,
+      isFetchingChats,
       createNewChat,
       deleteChat,
       renameChat,

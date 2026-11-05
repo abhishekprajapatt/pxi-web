@@ -46,7 +46,7 @@ const ProjectsContext = createContext<ProjectsContextValue | undefined>(
 export function ProjectsProvider({ children }: { children: ReactNode }) {
   const { getIdToken, isAuthenticated, loading: authLoading } = useFirebaseAuth();
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const refresh = useCallback(async () => {
     if (authLoading) return;
