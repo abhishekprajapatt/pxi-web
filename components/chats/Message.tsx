@@ -146,7 +146,10 @@ function getMapEmbedUrl(url: URL): string | null {
       url.searchParams.get('q') ||
       url.searchParams.get('query') ||
       pathQuery ||
-      url.pathname.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/)?.slice(1).join(',');
+      url.pathname
+        .match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/)
+        ?.slice(1)
+        .join(',');
     return query
       ? `https://www.google.com/maps?output=embed&q=${encodeURIComponent(query)}`
       : null;
@@ -175,8 +178,10 @@ function getMapEmbedUrl(url: URL): string | null {
   const zoom = Math.min(18, Math.max(3, Number(hashCoordinates?.[1] || 12)));
   const latitudeSpan = 180 / 2 ** zoom;
   const longitudeSpan =
-    Math.min(180, 180 / 2 ** zoom / Math.max(0.2, Math.cos((latitude * Math.PI) / 180))) *
-    2;
+    Math.min(
+      180,
+      180 / 2 ** zoom / Math.max(0.2, Math.cos((latitude * Math.PI) / 180)),
+    ) * 2;
   const bbox = [
     longitude - longitudeSpan,
     latitude - latitudeSpan,
@@ -189,7 +194,8 @@ function getMapEmbedUrl(url: URL): string | null {
 function getVideoEmbedUrl(url: URL): string | null {
   const host = url.hostname.toLowerCase().replace(/^www\./, '');
   let videoId: string | null = null;
-  if (host === 'youtu.be') videoId = url.pathname.split('/').filter(Boolean)[0] || null;
+  if (host === 'youtu.be')
+    videoId = url.pathname.split('/').filter(Boolean)[0] || null;
   if (host === 'youtube.com' || host === 'm.youtube.com') {
     videoId =
       url.searchParams.get('v') ||
@@ -295,7 +301,9 @@ function LinkPreview({
       <span className="my-3 block w-full max-w-2xl overflow-hidden rounded-xl border border-white/10 bg-[#151515]">
         <iframe
           src={mapEmbedUrl || videoEmbedUrl || undefined}
-          title={mapEmbedUrl ? `Map: ${String(label)}` : `Video: ${String(label)}`}
+          title={
+            mapEmbedUrl ? `Map: ${String(label)}` : `Video: ${String(label)}`
+          }
           loading="lazy"
           referrerPolicy="no-referrer"
           allowFullScreen
@@ -390,23 +398,24 @@ function isImageGallery(children: ReactNode): boolean {
   });
   return (
     elements.length > 1 &&
-    elements.every(
-      (child) => {
-        if (!React.isValidElement<{ href?: string; src?: string }>(child)) {
-          return false;
-        }
-        return (
-          (child.type === LinkPreview && isImageUrl(child.props.href)) ||
-          (child.type === LinkedImage && isImageUrl(child.props.src))
-        );
-      },
-    )
+    elements.every((child) => {
+      if (!React.isValidElement<{ href?: string; src?: string }>(child)) {
+        return false;
+      }
+      return (
+        (child.type === LinkPreview && isImageUrl(child.props.href)) ||
+        (child.type === LinkedImage && isImageUrl(child.props.src))
+      );
+    })
   );
 }
 
 interface ChatMessage {
   role: string;
   content: string;
+  images?: string[];
+  files?: ChatFileAttachment[];
+  plugins?: Array<{ id: string; name: string }>;
 }
 interface SelectedChat {
   messages: Array<
@@ -444,6 +453,56 @@ interface MessageProps {
   expand: boolean;
   setExpand: (expand: boolean) => void;
   showGeneratedFiles?: boolean;
+}
+
+function getProgressLabel(
+  isMarkdownWriting: boolean,
+  userMessage: ChatMessage | undefined,
+  elapsedMs: number,
+): string {
+  if (isMarkdownWriting) return 'Working';
+  if (!userMessage) {
+    return ['Thinking', 'Considering', 'Reasoning', 'Evaluating', 'Analyzing'][
+      Math.floor(elapsedMs / 3000) % 5
+    ];
+  }
+
+  const imageNames = (userMessage.images ?? []).map((image, index) => {
+    try {
+      const name = decodeURIComponent(
+        new URL(image).pathname.split('/').pop() || '',
+      );
+      return name.split('?')[0] || `Image ${index + 1}`;
+    } catch {
+      return `Image ${index + 1}`;
+    }
+  });
+  const fileNames = (userMessage.files ?? []).map((file) => file.name.trim());
+  const attachmentNames = [...new Set([...imageNames, ...fileNames].filter(Boolean))];
+  const prompt = userMessage.content.trim();
+  const stages = [
+    'Thinking',
+    'Considering',
+    'Reasoning',
+    'Evaluating',
+    attachmentNames.length > 0
+      ? `Analyzing: ${attachmentNames.join(', ')}`
+      : 'Analyzing',
+  ];
+  if (userMessage.plugins?.length) stages.push('Preparing tools');
+
+  const implementationTask =
+    /\b(build|create|implement|debug|refactor|migrate|write code|fix|design|plan)\b/i.test(
+      prompt,
+    );
+  const complexity =
+    Number(prompt.length > 100) +
+    Number(prompt.length > 240 || implementationTask) +
+    Number(prompt.length > 500 || attachmentNames.length > 1) +
+    Number(Boolean(userMessage.plugins?.length));
+  const intervalMs = complexity >= 3 ? 5000 : complexity > 0 ? 4000 : 3000;
+
+  return stages[Math.floor(elapsedMs / intervalMs) % stages.length];
 }
 
 function getProjectFileArtifacts(content: string) {
@@ -541,12 +600,14 @@ const Message: React.FC<MessageProps> = ({
   const [isCopied, setIsCopied] = useState<boolean>(false);
   const [isPlayingAudio, setIsPlayingAudio] = useState<boolean>(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [elapsedMs, setElapsedMs] = useState(0);
   const latestResponseEndRef = React.useRef<HTMLDivElement>(null);
   const previewedLinksRef = React.useRef(new Set<string>());
   const { body: projectMessageBody, files: projectFiles } = useMemo(
     () => getProjectFileArtifacts(content),
     [content],
   );
+  const markdownContent = showGeneratedFiles ? projectMessageBody : content;
   const {
     editAndResendMessage,
     selectedChat,
@@ -556,6 +617,43 @@ const Message: React.FC<MessageProps> = ({
     isSpeaking,
     setIsSpeaking,
   } = useAppContext() as AppContextType;
+  const priorUserMessages =
+    selectedChat?.messages
+      .slice(0, index)
+      .filter((message) => message.role === 'user') ?? [];
+  const latestUserMessage = priorUserMessages.at(-1);
+  const immediateUserMessage =
+    selectedChat?.messages[index - 1]?.role === 'user'
+      ? selectedChat.messages[index - 1]
+      : undefined;
+  const promptUserMessage = latestUserMessage ?? immediateUserMessage;
+  const progressUserMessage =
+    role === 'assistant' && promptUserMessage
+      ? {
+          ...promptUserMessage,
+          images: priorUserMessages.flatMap((message) => message.images ?? []),
+          files: priorUserMessages.flatMap((message) => message.files ?? []),
+        }
+      : undefined;
+  useEffect(() => {
+    if (!isWriting) {
+      setElapsedMs(0);
+      return;
+    }
+
+    const startedAt = Date.now();
+    setElapsedMs(0);
+    const intervalId = window.setInterval(
+      () => setElapsedMs(Date.now() - startedAt),
+      250,
+    );
+    return () => window.clearInterval(intervalId);
+  }, [index, isWriting, messageId]);
+  const progressLabel = getProgressLabel(
+    Boolean(markdownContent.trim()),
+    progressUserMessage,
+    elapsedMs,
+  );
   const voice = useVoiceConversation({
     language: 'en-US',
     onSpeakingStart: () => {
@@ -571,7 +669,12 @@ const Message: React.FC<MessageProps> = ({
   });
   const canPreviewLink = (href?: string): boolean => {
     const url = getExternalUrl(href);
-    if (!url || isImageUrl(url.href) || getMapEmbedUrl(url) || getVideoEmbedUrl(url)) {
+    if (
+      !url ||
+      isImageUrl(url.href) ||
+      getMapEmbedUrl(url) ||
+      getVideoEmbedUrl(url)
+    ) {
       return false;
     }
     if (previewedLinksRef.current.has(url.href)) return true;
@@ -1160,7 +1263,21 @@ ${finalHtml}
                   isWriting ? 'object-cover' : ''
                 }`}
               />
-              <div className="space-y-4 w-full overflow-hidden">
+              <div className="w-full space-y-4 overflow-hidden">
+                {isWriting && (
+                  <div
+                    className="flex items-center gap-2 text-sm text-white/45"
+                    role="status"
+                    aria-live="polite"
+                    aria-atomic="true"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 animate-pulse rounded-full bg-gradient-to-tr from-red-600 via-sky-600 to-yellow-600"
+                    />
+                    <span>{progressLabel}</span>
+                  </div>
+                )}
                 <div className="prose prose-invert max-w-none">
                   <Markdown
                     remarkPlugins={[remarkGfm]}
@@ -1173,7 +1290,9 @@ ${finalHtml}
                           {children}
                         </LinkPreview>
                       ),
-                      img: ({ src, alt }) => <LinkedImage src={src} alt={alt} />,
+                      img: ({ src, alt }) => (
+                        <LinkedImage src={src} alt={alt} />
+                      ),
                       p: ({ children, ...props }) =>
                         isImageGallery(children) ? (
                           <div className="my-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1218,11 +1337,11 @@ ${finalHtml}
                   >
                     {showGeneratedFiles
                       ? isWriting
-                        ? `${projectMessageBody || ''} ▌`
+                        ? `${markdownContent || ''} ▌`
                         : projectMessageBody
                       : isWriting
-                        ? `${content || ''} ▌`
-                        : content || ''}
+                        ? `${markdownContent || ''} ▌`
+                        : markdownContent || ''}
                   </Markdown>
                 </div>
                 {showGeneratedFiles && projectFiles.length > 0 && (
@@ -1310,8 +1429,9 @@ ${finalHtml}
             {(() => {
               try {
                 return (
-                  decodeURIComponent(new URL(previewImage).pathname.split('/').pop() || '') ||
-                  'Attached image'
+                  decodeURIComponent(
+                    new URL(previewImage).pathname.split('/').pop() || '',
+                  ) || 'Attached image'
                 );
               } catch {
                 return 'Attached image';

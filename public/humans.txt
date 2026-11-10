@@ -1,0 +1,9 @@
+/* TEAM */
+Product: PXI by Prajapatt
+Contact: hello@prajapatt.tech
+Website: https://pxi.prajapatt.tech
+
+/* SITE */
+Standards: HTML5, CSS
+Software: Next.js, React, TypeScript
+Language: English

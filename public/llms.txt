@@ -1,0 +1,23 @@
+# PXI by Prajapatt
+
+> PXI is an AI-powered productivity chat application by Prajapatt. It supports conversations with AI models, image and document uploads, and connected tools.
+
+## About
+
+Use PXI to ask questions, work with uploaded images and files, and use available AI models and integrations. AI responses can be inaccurate and should be checked before important decisions.
+
+## Public pages
+
+- [Home](https://pxi.prajapatt.tech/): PXI product entry point
+- [About](https://pxi.prajapatt.tech/about): About Prajapatt and its products
+- [Privacy policy](https://pxi.prajapatt.tech/legal/privacy): Privacy information
+- [Terms of use](https://pxi.prajapatt.tech/legal/terms): Service terms
+- [Cookie policy](https://pxi.prajapatt.tech/legal/cookie-policy): Cookie information
+
+## Crawl guidance
+
+Do not index private or user-specific conversations, projects, artifacts, account pages, or API routes. These paths are excluded in `robots.txt`.
+
+## Contact
+
+For general inquiries, contact hello@prajapatt.tech.

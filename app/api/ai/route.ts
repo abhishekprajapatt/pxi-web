@@ -928,9 +928,9 @@ export async function POST(req: NextRequest): Promise<Response> {
                 isVoiceMessage: false,
               });
               await chatData.save();
-              console.log('Assistant message saved to database');
+              console.log('PXI response saved to database');
             } catch (saveError: any) {
-              console.error('Error saving assistant message:', saveError);
+              console.error('Error saving PXI response:', saveError);
             }
           }
         } catch (error) {

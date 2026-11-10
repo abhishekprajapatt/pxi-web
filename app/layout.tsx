@@ -36,8 +36,43 @@ const syne = Syne({
 });
 
 export const metadata: Metadata = {
-  title: 'PXI | Prajapatt',
+  metadataBase: new URL('https://pxi.prajapatt.tech'),
+  title: {
+    default: 'PXI | Prajapatt',
+    template: '%s | PXI',
+  },
   description: 'PXI by Prajapatt — intelligence built for what comes next.',
+  applicationName: 'PXI',
+  authors: [{ name: 'Prajapatt', url: 'https://prajapatt.tech' }],
+  creator: 'Prajapatt',
+  publisher: 'Prajapatt',
+  keywords: [
+    'PXI',
+    'Prajapatt',
+    'AI assistant',
+    'AI chat',
+    'image analysis',
+    'file analysis',
+    'AI productivity',
+  ],
+  openGraph: {
+    type: 'website',
+    siteName: 'PXI by Prajapatt',
+    title: 'PXI | Prajapatt',
+    description: 'PXI by Prajapatt — intelligence built for what comes next.',
+    url: 'https://pxi.prajapatt.tech',
+    images: ['/assets/icons/pai.png'],
+  },
+  twitter: {
+    card: 'summary',
+    title: 'PXI | Prajapatt',
+    description: 'PXI by Prajapatt — intelligence built for what comes next.',
+    images: ['/assets/icons/pai.png'],
+  },
+  icons: {
+    icon: '/favicon.ico',
+    apple: '/assets/icons/pai.png',
+  },
   manifest: '/site.webmanifest',
 };
 
